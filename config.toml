@@ -1,0 +1,135 @@
+# house-browser configuration.
+# Prices are in 万円 (10,000 yen). Walk times are in minutes.
+# Every [weights] value is a multiplier on the reference scoring; 1.0 = unchanged.
+
+# ---------------------------------------------------------------------------
+# Stations. Only `name` is required; SUUMO station codes are looked up
+# automatically (run `house-browser stations` to check every name resolves).
+#   priority   = "exact" (real target) or "nearby" (fallback, scored lower)
+#   preference = 0-10, how much you like the station
+#   prefecture = SUUMO prefecture slug: tokyo, kanagawa, saitama, chiba ...
+#   codes      = optional, pin SUUMO ek_ codes instead of looking them up
+#
+# Starting list: the stations from the reference script.
+# ---------------------------------------------------------------------------
+stations = [
+  { name = "中野",         priority = "exact",  preference = 6.5 },
+  { name = "下北沢",       priority = "exact",  preference = 8.5 },
+  { name = "経堂",         priority = "exact",  preference = 5.5 },
+  { name = "代々木公園",   priority = "exact",  preference = 8.0 },
+  { name = "代々木上原",   priority = "exact",  preference = 9.0 },
+  { name = "代官山",       priority = "exact",  preference = 9.0 },
+  { name = "中目黒",       priority = "exact",  preference = 9.0 },
+  { name = "池ノ上",       priority = "exact",  preference = 7.0 },
+  { name = "学芸大学",     priority = "exact",  preference = 5.6 },
+  { name = "渋谷",         priority = "exact",  preference = 9.0 },
+  { name = "神泉",         priority = "exact",  preference = 8.5 },
+  { name = "祐天寺",       priority = "exact",  preference = 4.5 },
+  { name = "三軒茶屋",     priority = "exact",  preference = 8.0 },
+  { name = "池尻大橋",     priority = "exact",  preference = 7.5 },
+  { name = "吉祥寺",       priority = "exact",  preference = 6.0 },
+  { name = "代々木",       priority = "exact",  preference = 7.0 },
+  { name = "新宿",         priority = "exact",  preference = 5.5 },
+  { name = "西新宿五丁目", priority = "exact",  preference = 3.5 },
+  { name = "初台",         priority = "exact",  preference = 7.0 },
+  { name = "原宿",         priority = "exact",  preference = 8.0 },
+  { name = "表参道",       priority = "exact",  preference = 8.0 },
+  { name = "登戸",         priority = "exact",  preference = 2.0, prefecture = "kanagawa" },
+  { name = "代々木八幡",   priority = "nearby", preference = 6.3 },
+  { name = "参宮橋",       priority = "nearby", preference = 6.3 },
+  { name = "恵比寿",       priority = "nearby", preference = 4.5 },
+]
+
+[scrape]
+request_delay_s = 1.0        # pause between SUUMO requests
+detail_refresh_days = 7      # reuse a listing's detail page for this long if its price is unchanged
+shortlist_size = 20
+property_types = ["mansion", "house"]
+data_dir = "data"
+output_dir = "output"
+
+[budget]
+min = 8000          # below this: not fetched in detail, price score penalised
+ideal = 11000       # price score peaks here
+target_max = 15000  # top of the comfortable range
+hard_max = 16000    # at/above this: rejected outright
+
+# Cheap filter applied before fetching a listing's detail page.
+[prefilter]
+min_area_sqm = 60
+min_built_year = 1995
+min_rooms = 2
+
+# Listings that pass every strict rule fill the shortlist first; the best
+# remaining positive-score listings fill any gap.
+[strict]
+min_area_sqm = 65
+min_built_year = 2000
+min_rooms = 2
+require_ldk = true
+
+[property.mansion]
+walk_target_min = 10   # strict-match limit for the station walk
+walk_max_min = 12      # station walk score reaches its low point here
+
+[property.house]
+walk_target_min = 12
+walk_max_min = 14
+
+# ---------------------------------------------------------------------------
+# Nearby amenities, found with OpenStreetMap around each listing's map pin.
+# Each one is scored on the same curve as the station walk (20 pts at <= ideal,
+# falling to 2 pts at max, then negative), times its weight.
+# Add more blocks (e.g. [amenities.park]) to score other places.
+#   tags = OSM tags, "key=value" or "key=*"; a place matching any tag counts
+# ---------------------------------------------------------------------------
+[amenity_search]
+radius_m = 1200
+walk_speed_m_per_min = 80    # Japanese real-estate standard
+detour_factor = 1.25         # straight line -> street distance
+cache_days = 30
+overpass_endpoints = [
+  "https://overpass-api.de/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+]
+
+[amenities.convenience]
+label = "convenience store"
+tags = ["shop=convenience"]
+weight = 1.0
+ideal_walk_min = 3
+max_walk_min = 12
+
+[amenities.grocery]
+label = "grocery store"
+tags = ["shop=supermarket", "shop=greengrocer"]
+weight = 1.0
+ideal_walk_min = 3
+max_walk_min = 12
+
+# Multipliers on each reference scoring factor (1.0 = as in the reference).
+[weights]
+station = 1.0        # which station, by preference   (max ~25.5)
+station_walk = 1.0   # walk to best target station    (max 20)
+area = 1.0           # floor area                     (max 18)
+layout = 1.0         # LDK / SLDK                     (max 16)
+price = 1.0          # closeness to ideal price       (max 10.5)
+age = 1.0            # building age                   (max 13)
+dishwasher = 1.0     # +10 found / -3 not found
+brightness = 1.0     # sunlight keywords              (max 8)
+ceiling = 1.0        # ceiling / window keywords      (max 5)
+basement = 1.0       # -14 for basement-like units
+house_stories = 1.0  # houses: +3 two-storey, -3 three-storey
+land_area = 1.0      # houses: up to +4 for land over 80 sqm
+freshness = 1.0      # +2 new listing ... -2 over 60 days old
+missing_detail = 1.0 # -2 when no detail text was found
+
+[keywords]
+dishwasher = ["食器洗乾燥機", "食洗機", "食器洗浄乾燥機"]
+brightness = [
+  "南向き", "南東向き", "南西向き", "陽当り良好", "日当たり良好", "採光",
+  "眺望良好", "通風良好", "ワイドスパン", "角住戸", "三方角住戸",
+  "三面採光", "二面採光", "大きな窓",
+]
+ceiling = ["天井高", "ハイサッシ", "吹抜け", "勾配天井", "折上天井", "ワイドサッシ"]

@@ -1,0 +1,22 @@
+[project]
+name = "house-browser"
+version = "0.1.0"
+description = "Scrape SUUMO listings and rank them by configurable criteria"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31",
+    "beautifulsoup4>=4.12",
+]
+
+[project.scripts]
+house-browser = "house_browser.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

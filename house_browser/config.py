@@ -1,0 +1,252 @@
+"""Load and validate config.toml."""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+class ConfigError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Station:
+    name: str
+    priority: str  # "exact" | "nearby"
+    preference: float
+    prefecture: str = "tokyo"
+    codes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PropertyType:
+    kind: str  # "mansion" | "house"
+    label: str
+    base_path: str  # SUUMO path without prefecture, e.g. "ms/chuko"
+    size_field: str  # list-page row holding the floor area
+    walk_target_min: int
+    walk_max_min: int
+
+
+@dataclass(frozen=True)
+class Amenity:
+    key: str
+    label: str
+    tags: tuple[tuple[str, str], ...]  # (key, value); value "*" matches any
+    weight: float
+    ideal_walk_min: float
+    max_walk_min: float
+
+
+@dataclass(frozen=True)
+class AmenitySearch:
+    radius_m: int
+    walk_speed_m_per_min: float
+    detour_factor: float
+    cache_days: int
+    overpass_endpoints: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Budget:
+    min: float
+    ideal: float
+    target_max: float
+    hard_max: float
+
+
+@dataclass(frozen=True)
+class Thresholds:
+    min_area_sqm: float
+    min_built_year: int
+    min_rooms: int
+    require_ldk: bool = False
+
+
+@dataclass(frozen=True)
+class Config:
+    stations: tuple[Station, ...]
+    property_types: tuple[PropertyType, ...]
+    budget: Budget
+    prefilter: Thresholds
+    strict: Thresholds
+    amenity_search: AmenitySearch
+    amenities: tuple[Amenity, ...]
+    weights: dict[str, float]
+    keywords: dict[str, tuple[str, ...]]
+    request_delay_s: float
+    detail_refresh_days: int
+    shortlist_size: int
+    data_dir: Path
+    output_dir: Path
+    station_by_name: dict[str, Station] = field(default_factory=dict)
+
+    def weight(self, factor: str) -> float:
+        return self.weights.get(factor, 1.0)
+
+
+# SUUMO paths and list-page field names, fixed per property kind.
+_PROPERTY_DEFAULTS = {
+    "mansion": ("used mansion", "ms/chuko", "専有面積", 10, 12),
+    "house": ("used house", "chukoikkodate", "建物面積", 12, 14),
+}
+
+WEIGHT_FACTORS = (
+    "station", "station_walk", "area", "layout", "price", "age", "dishwasher",
+    "brightness", "ceiling", "basement", "house_stories", "land_area",
+    "freshness", "missing_detail",
+)
+
+
+def _require(table: dict, key: str, where: str):
+    if key not in table:
+        raise ConfigError(f"{where}: missing '{key}'")
+    return table[key]
+
+
+def _parse_tag(text: str, where: str) -> tuple[str, str]:
+    if "=" not in text:
+        raise ConfigError(f"{where}: tag '{text}' must look like key=value or key=*")
+    key, value = text.split("=", 1)
+    return key.strip(), value.strip()
+
+
+def load_config(path: str | Path) -> Config:
+    path = Path(path)
+    try:
+        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ConfigError(f"config file not found: {path}") from None
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path}: {exc}") from None
+    base_dir = path.parent
+
+    stations = []
+    seen = set()
+    for i, entry in enumerate(_require(raw, "stations", "config")):
+        where = f"stations[{i}]"
+        name = str(_require(entry, "name", where)).strip()
+        priority = entry.get("priority", "exact")
+        if priority not in ("exact", "nearby"):
+            raise ConfigError(f"{where} ({name}): priority must be 'exact' or 'nearby'")
+        preference = float(entry.get("preference", 4.5))
+        if not 0 <= preference <= 10:
+            raise ConfigError(f"{where} ({name}): preference must be between 0 and 10")
+        if name in seen:
+            raise ConfigError(f"{where}: station '{name}' is listed twice")
+        seen.add(name)
+        stations.append(
+            Station(
+                name=name,
+                priority=priority,
+                preference=preference,
+                prefecture=entry.get("prefecture", "tokyo"),
+                codes=tuple(str(c) for c in entry.get("codes", [])),
+            )
+        )
+    if not stations:
+        raise ConfigError("config: 'stations' is empty")
+
+    scrape = raw.get("scrape", {})
+    prop_raw = raw.get("property", {})
+    property_types = []
+    for kind in scrape.get("property_types", ["mansion", "house"]):
+        if kind not in _PROPERTY_DEFAULTS:
+            raise ConfigError(f"scrape.property_types: unknown kind '{kind}' (mansion, house)")
+        label, base_path, size_field, walk_target, walk_max = _PROPERTY_DEFAULTS[kind]
+        overrides = prop_raw.get(kind, {})
+        property_types.append(
+            PropertyType(
+                kind=kind,
+                label=label,
+                base_path=base_path,
+                size_field=size_field,
+                walk_target_min=int(overrides.get("walk_target_min", walk_target)),
+                walk_max_min=int(overrides.get("walk_max_min", walk_max)),
+            )
+        )
+
+    b = raw.get("budget", {})
+    budget = Budget(
+        min=float(b.get("min", 8000)),
+        ideal=float(b.get("ideal", 11000)),
+        target_max=float(b.get("target_max", 15000)),
+        hard_max=float(b.get("hard_max", 16000)),
+    )
+    if not budget.min <= budget.ideal <= budget.target_max <= budget.hard_max:
+        raise ConfigError("budget: need min <= ideal <= target_max <= hard_max")
+
+    pf = raw.get("prefilter", {})
+    prefilter = Thresholds(
+        min_area_sqm=float(pf.get("min_area_sqm", 60)),
+        min_built_year=int(pf.get("min_built_year", 1995)),
+        min_rooms=int(pf.get("min_rooms", 2)),
+    )
+    st = raw.get("strict", {})
+    strict = Thresholds(
+        min_area_sqm=float(st.get("min_area_sqm", 65)),
+        min_built_year=int(st.get("min_built_year", 2000)),
+        min_rooms=int(st.get("min_rooms", 2)),
+        require_ldk=bool(st.get("require_ldk", True)),
+    )
+
+    s = raw.get("amenity_search", {})
+    amenity_search = AmenitySearch(
+        radius_m=int(s.get("radius_m", 1200)),
+        walk_speed_m_per_min=float(s.get("walk_speed_m_per_min", 80)),
+        detour_factor=float(s.get("detour_factor", 1.25)),
+        cache_days=int(s.get("cache_days", 30)),
+        overpass_endpoints=tuple(
+            s.get("overpass_endpoints", ["https://overpass-api.de/api/interpreter"])
+        ),
+    )
+
+    amenities = []
+    for key, entry in raw.get("amenities", {}).items():
+        where = f"amenities.{key}"
+        tags = tuple(_parse_tag(t, where) for t in _require(entry, "tags", where))
+        if not tags:
+            raise ConfigError(f"{where}: 'tags' is empty")
+        amenity = Amenity(
+            key=key,
+            label=entry.get("label", key),
+            tags=tags,
+            weight=float(entry.get("weight", 1.0)),
+            ideal_walk_min=float(entry.get("ideal_walk_min", 3)),
+            max_walk_min=float(entry.get("max_walk_min", 12)),
+        )
+        if amenity.max_walk_min <= amenity.ideal_walk_min:
+            raise ConfigError(f"{where}: max_walk_min must be greater than ideal_walk_min")
+        amenities.append(amenity)
+
+    weights = {name: 1.0 for name in WEIGHT_FACTORS}
+    for name, value in raw.get("weights", {}).items():
+        if name not in weights:
+            raise ConfigError(f"weights: unknown factor '{name}' (known: {', '.join(WEIGHT_FACTORS)})")
+        weights[name] = float(value)
+
+    kw = raw.get("keywords", {})
+    keywords = {
+        group: tuple(kw.get(group, ()))
+        for group in ("dishwasher", "brightness", "ceiling")
+    }
+
+    return Config(
+        stations=tuple(stations),
+        property_types=tuple(property_types),
+        budget=budget,
+        prefilter=prefilter,
+        strict=strict,
+        amenity_search=amenity_search,
+        amenities=tuple(amenities),
+        weights=weights,
+        keywords=keywords,
+        request_delay_s=float(scrape.get("request_delay_s", 1.0)),
+        detail_refresh_days=int(scrape.get("detail_refresh_days", 7)),
+        shortlist_size=int(scrape.get("shortlist_size", 20)),
+        data_dir=base_dir / scrape.get("data_dir", "data"),
+        output_dir=base_dir / scrape.get("output_dir", "output"),
+        station_by_name={station.name: station for station in stations},
+    )
