@@ -1,0 +1,14 @@
+[Unit]
+Description=house-browser web UI and MCP server (port 8010)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/home/hiroshi/src/house-browser
+ExecStart=/home/hiroshi/.local/bin/uv run --frozen house-browser serve --host 0.0.0.0 --port 8010
+Environment=PYTHONUTF8=1
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

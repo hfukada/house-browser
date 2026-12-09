@@ -217,6 +217,8 @@ def load_config(path: str | Path) -> Config:
             ideal_walk_min=float(entry.get("ideal_walk_min", 3)),
             max_walk_min=float(entry.get("max_walk_min", 12)),
         )
+        if amenity.weight < 0:
+            raise ConfigError(f"{where}: weight must be 0 or more")
         if amenity.max_walk_min <= amenity.ideal_walk_min:
             raise ConfigError(f"{where}: max_walk_min must be greater than ideal_walk_min")
         amenities.append(amenity)
@@ -225,6 +227,8 @@ def load_config(path: str | Path) -> Config:
     for name, value in raw.get("weights", {}).items():
         if name not in weights:
             raise ConfigError(f"weights: unknown factor '{name}' (known: {', '.join(WEIGHT_FACTORS)})")
+        if float(value) < 0:
+            raise ConfigError(f"weights.{name}: must be 0 or more (0 turns the factor off)")
         weights[name] = float(value)
 
     kw = raw.get("keywords", {})

@@ -22,6 +22,36 @@ Output: `output/top_mansion.md|json`, `output/top_house.md|json`. Each listing
 shows its points per factor. Everything scraped is kept in
 `data/house_browser.sqlite3`.
 
+## Web UI and MCP server
+
+`uv run house-browser serve` (default `0.0.0.0:8010`) runs one process with:
+
+- **Web UI** at `http://vark:8010/`: browse and filter listings, a map of results,
+  a detail view with score breakdown, station and store distances, and a mini map.
+  Mark listings ♥ liked / ? maybe / ✕ rejected and keep notes. A Settings tab edits
+  stations, weights, places and budget, and starts a rescore or scrape.
+- **JSON API** under `/api/` (what the UI uses).
+- **MCP server** at `/mcp` (streamable HTTP, stateless): search and read listings,
+  mark them, edit the config, run and watch jobs. oog attaches it for the `house` domain.
+
+Config edits from the UI or MCP keep the comments in `config.toml`, are refused if
+the result doesn't validate, and start a rescore automatically. One background job
+runs at a time.
+
+No authentication: anyone on the LAN can use it. The MCP endpoint only accepts Host
+headers for localhost and this machine's name (override with
+`HOUSE_BROWSER_ALLOWED_HOSTS="host:*,other:*"`).
+
+Run as a service (installed on vark):
+
+```sh
+cp deploy/house-browser.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now house-browser
+journalctl --user -u house-browser -f
+```
+
+After code changes: `systemctl --user restart house-browser`.
+
 ## Configure (`config.toml`)
 
 | Section | What it sets |

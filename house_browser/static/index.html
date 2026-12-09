@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>house-browser</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1 1 7h2v8h4v-5h2v5h4V7h2z' fill='%232b6f5f'/></svg>">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">house-browser</div>
+    <div class="seg" id="kind-seg">
+      <button data-kind="mansion" class="on">Apartments</button>
+      <button data-kind="house">Houses</button>
+      <button data-kind="all">All</button>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="list" class="on">Listings</button>
+      <button data-tab="map">Map</button>
+      <button data-tab="settings">Settings</button>
+    </nav>
+    <button class="job-pill" id="job-pill" title="Background jobs">idle</button>
+  </header>
+
+  <div class="layout">
+    <form class="filters" id="filters" onsubmit="return false">
+      <label>Search <input type="search" name="q" placeholder="name or address"></label>
+      <label>Station <select name="station"><option value="">any</option></select></label>
+      <div class="pair">
+        <label>Price from <input type="number" name="price_min" step="500" placeholder="万円"></label>
+        <label>to <input type="number" name="price_max" step="500" placeholder="万円"></label>
+      </div>
+      <div class="pair">
+        <label>Area ≥ <input type="number" name="area_min" step="5" placeholder="㎡"></label>
+        <label>Walk ≤ <input type="number" name="walk_max" step="1" placeholder="min"></label>
+      </div>
+      <label>Built after <input type="number" name="built_min" step="1" placeholder="year"></label>
+      <label>Marks
+        <select name="status">
+          <option value="not_rejected">hide rejected</option>
+          <option value="unmarked">unmarked only</option>
+          <option value="liked">liked</option>
+          <option value="maybe">maybe</option>
+          <option value="rejected">rejected</option>
+          <option value="any">everything</option>
+        </select>
+      </label>
+      <label>Sort
+        <select name="sort">
+          <option value="score">score</option>
+          <option value="price">price ↑</option>
+          <option value="price_desc">price ↓</option>
+          <option value="area">area</option>
+          <option value="walk">station walk</option>
+          <option value="built">newest building</option>
+          <option value="newest">newest listing</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" name="strict_only"> strict matches only</label>
+      <label class="check"><input type="checkbox" name="dedupe" checked> one per building</label>
+      <button type="button" class="link" id="reset-filters">reset filters</button>
+      <div class="stats" id="stats"></div>
+    </form>
+
+    <main>
+      <section id="tab-list" class="tab on">
+        <div class="result-bar"><span id="result-count"></span></div>
+        <div class="grid" id="grid"></div>
+        <button class="more" id="more" hidden>Load more</button>
+      </section>
+      <section id="tab-map" class="tab"><div id="bigmap"></div></section>
+      <section id="tab-settings" class="tab"><div id="settings"></div></section>
+    </main>
+  </div>
+
+  <div class="drawer-backdrop" id="backdrop" hidden></div>
+  <aside class="drawer" id="drawer" hidden></aside>
+
+  <dialog id="job-dialog">
+    <div class="job-dialog-body" id="job-body"></div>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

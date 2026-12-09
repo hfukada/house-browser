@@ -52,7 +52,7 @@ def _rank_and_report(listings: dict[str, dict], ptype: PropertyType, config: Con
     top = scoring.shortlist(list(listings.values()), ptype, config)
     md, _ = write_reports(top, ptype, config)
     positive = sum(1 for r in listings.values() if r["score"] > 0)
-    print(f"{ptype.kind}: {len(listings)} listings, {positive} scored above 0, top {len(top)} -> {md}")
+    LOG.info("%s: %d listings, %d scored above 0, top %d -> %s", ptype.kind, len(listings), positive, len(top), md)
     return top
 
 
@@ -130,6 +130,9 @@ def main(argv: list[str] | None = None) -> int:
     p_rescore.add_argument("--kind", choices=["mansion", "house"])
     p_stations = sub.add_parser("stations", help="check every configured station resolves to a SUUMO code")
     p_stations.add_argument("--refresh", action="store_true", help="re-download station codes")
+    p_serve = sub.add_parser("serve", help="run the web UI and MCP server")
+    p_serve.add_argument("--host", default="0.0.0.0", help="bind address (default: all interfaces)")
+    p_serve.add_argument("--port", type=int, default=8010)
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # station names are Japanese, whatever the locale
         if hasattr(stream, "reconfigure"):
@@ -144,6 +147,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"config error: {exc}", file=sys.stderr)
         return 2
 
+    if args.command == "serve":
+        from .web import serve
+        serve(args.config, args.host, args.port)
+        return 0
     conn = db.connect(config.data_dir)
     fetcher = Fetcher(delay_s=config.request_delay_s)
     if args.command == "stations":

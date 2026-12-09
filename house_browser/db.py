@@ -37,6 +37,14 @@ CREATE TABLE IF NOT EXISTS station_codes (
   PRIMARY KEY (prefecture, code)
 );
 
+-- Your curation: liked / maybe / rejected, plus a free-text note.
+CREATE TABLE IF NOT EXISTS marks (
+  listing_id TEXT PRIMARY KEY,
+  status TEXT,                           -- liked | maybe | rejected | NULL
+  note TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS amenity_cache (
   cache_key TEXT PRIMARY KEY,            -- coords + radius + tag set
   data TEXT NOT NULL,
@@ -57,7 +65,7 @@ def age_days(iso: str | None) -> float | None:
 
 def connect(data_dir: Path) -> sqlite3.Connection:
     data_dir.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(data_dir / "house_browser.sqlite3")
+    conn = sqlite3.connect(data_dir / "house_browser.sqlite3", timeout=30, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     return conn
@@ -76,6 +84,60 @@ def load_listings(conn: sqlite3.Connection, kind: str, active_only: bool = True)
         record["detail_fetched_at"] = row["detail_fetched_at"]
         out[row["listing_id"]] = record
     return out
+
+
+def load_listing_data(conn: sqlite3.Connection, active_only: bool = True) -> list[dict]:
+    """Every listing record without the bulky detail text: for browsing."""
+    query = "SELECT data FROM listings" + (" WHERE active = 1" if active_only else "")
+    return [json.loads(row["data"]) for row in conn.execute(query)]
+
+
+def load_listing(conn: sqlite3.Connection, listing_id: str) -> dict | None:
+    row = conn.execute(
+        "SELECT data, detail_text, detail_fetched_at, active FROM listings WHERE listing_id = ?", (listing_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    record = json.loads(row["data"])
+    record["detail_text"] = row["detail_text"] or ""
+    record["detail_fetched_at"] = row["detail_fetched_at"]
+    record["active"] = bool(row["active"])
+    return record
+
+
+def listings_version(conn: sqlite3.Connection) -> tuple:
+    """Changes whenever a scrape or rescore writes listings: a cheap cache key."""
+    return tuple(conn.execute("SELECT count(*), max(last_seen_at), total(score) FROM listings").fetchone())
+
+
+# -- marks ------------------------------------------------------------------
+
+MARK_STATUSES = ("liked", "maybe", "rejected")
+
+
+def load_marks(conn: sqlite3.Connection) -> dict[str, dict]:
+    return {
+        row["listing_id"]: {"status": row["status"], "note": row["note"], "updated_at": row["updated_at"]}
+        for row in conn.execute("SELECT listing_id, status, note, updated_at FROM marks")
+    }
+
+
+def save_mark(conn: sqlite3.Connection, listing_id: str, status: str | None, note: str | None) -> dict:
+    """Set status and/or note; None leaves that field unchanged, "" clears it."""
+    current = load_marks(conn).get(listing_id, {"status": None, "note": ""})
+    if status is not None:
+        if status not in MARK_STATUSES and status != "":
+            raise ValueError(f"status must be one of {', '.join(MARK_STATUSES)} or empty")
+        current["status"] = status or None
+    if note is not None:
+        current["note"] = note
+    current["updated_at"] = now_iso()
+    with conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO marks (listing_id, status, note, updated_at) VALUES (?, ?, ?, ?)",
+            (listing_id, current["status"], current["note"], current["updated_at"]),
+        )
+    return current
 
 
 def save_listings(conn: sqlite3.Connection, kind: str, listings: dict[str, dict], mark_inactive: bool) -> None:

@@ -97,14 +97,14 @@ overpass_endpoints = [
 [amenities.convenience]
 label = "convenience store"
 tags = ["shop=convenience"]
-weight = 1.0
+weight = 0.9
 ideal_walk_min = 3
 max_walk_min = 12
 
 [amenities.grocery]
 label = "grocery store"
 tags = ["shop=supermarket", "shop=greengrocer"]
-weight = 1.0
+weight = 1.05
 ideal_walk_min = 3
 max_walk_min = 12
 

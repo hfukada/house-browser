@@ -133,7 +133,8 @@ def nearest_amenities(lat: float, lon: float, places: list[dict], config: Config
                 continue
             distance = haversine_m(lat, lon, place["lat"], place["lon"])
             if best is None or distance < best["distance_m"]:
-                best = {"name": place["tags"].get("name", ""), "distance_m": round(distance)}
+                best = {"name": place["tags"].get("name", ""), "distance_m": round(distance),
+                        "lat": place["lat"], "lon": place["lon"]}
         if best is not None:
             street_m = best["distance_m"] * search.detour_factor
             best["walk_min"] = max(1, math.ceil(street_m / search.walk_speed_m_per_min))
