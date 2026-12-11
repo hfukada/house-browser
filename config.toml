@@ -40,7 +40,7 @@ stations = [
   { name = "幡ヶ谷",       priority = "exact",  preference = 7.0 },
   { name = "駒沢大学",     priority = "exact",  preference = 7.0 },
   { name = "駒場東大前",   priority = "exact",  preference = 7.0 },
-  { name = "阿佐ヶ谷",     priority = "exact",  preference = 6.5 },
+  { name = "阿佐ケ谷",     priority = "exact",  preference = 6.5 },
   { name = "世田谷代田",   priority = "exact",  preference = 6.5 },
   { name = "東北沢",       priority = "exact",  preference = 6.5 },
   { name = "都立大学",     priority = "exact",  preference = 6.0 },
@@ -82,6 +82,7 @@ hard_max = 16000    # at/above this: rejected outright
 
 # Cheap filter applied before fetching a listing's detail page.
 [prefilter]
+max_station_walk_min = 15   # hard limit: listings farther from every configured station are rejected
 min_area_sqm = 60
 min_built_year = 1995
 min_rooms = 2

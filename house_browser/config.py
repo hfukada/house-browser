@@ -85,6 +85,7 @@ class Config:
     shortlist_size: int
     data_dir: Path
     output_dir: Path
+    max_station_walk_min: float = 15.0  # stations farther than this on foot never count
     station_by_name: dict[str, Station] = field(default_factory=dict)
 
     def weight(self, factor: str) -> float:
@@ -183,6 +184,9 @@ def load_config(path: str | Path) -> Config:
         raise ConfigError("budget: need min <= ideal <= target_max <= hard_max")
 
     pf = raw.get("prefilter", {})
+    max_station_walk = float(pf.get("max_station_walk_min", 15))
+    if max_station_walk <= 0:
+        raise ConfigError("prefilter: max_station_walk_min must be more than 0")
     prefilter = Thresholds(
         min_area_sqm=float(pf.get("min_area_sqm", 60)),
         min_built_year=int(pf.get("min_built_year", 1995)),
@@ -256,6 +260,7 @@ def load_config(path: str | Path) -> Config:
         property_types=tuple(property_types),
         budget=budget,
         prefilter=prefilter,
+        max_station_walk_min=max_station_walk,
         strict=strict,
         amenity_search=amenity_search,
         amenities=tuple(amenities),

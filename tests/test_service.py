@@ -32,7 +32,7 @@ def browser(tmp_path):
         # 祐天寺 5 min, 中目黒 13 min: must not pass "中目黒 within 5 min"
         "2": _record("2", "東急東横線「祐天寺」歩5分 東急東横線「中目黒」歩13分", coords=(35.63, 139.69)),
         # nowhere configured: rejected
-        "3": _record("3", "京王線「笹塚」歩3分"),
+        "3": _record("3", "京王井の頭線「浜田山」歩3分"),
     }
     mansion = next(p for p in config.property_types if p.kind == "mansion")
     for r in listings.values():

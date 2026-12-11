@@ -123,7 +123,7 @@ def test_cafe_count_points(config, count, share):
 
 def test_rejections(config):
     mansion = ptype(config, "mansion")
-    assert scoring.score_listing(_listing(access_text="「笹塚」徒歩3分"), mansion, config) == scoring.REJECTED
+    assert scoring.score_listing(_listing(access_text="「浜田山」徒歩3分"), mansion, config) == scoring.REJECTED
     assert scoring.score_listing(_listing(price_man=16000), mansion, config) == scoring.REJECTED
     house = _listing(kind="house", overview={"土地権利": "旧法借地権"})
     assert scoring.score_listing(house, ptype(config, "house"), config) == scoring.REJECTED
@@ -190,3 +190,13 @@ def test_bad_config(tmp_path):
     path.write_text('stations = [{ name = "渋谷", priority = "maybe" }]', encoding="utf-8")
     with pytest.raises(ConfigError, match="priority"):
         load_config(path)
+
+
+def test_station_walk_hard_limit(config):
+    limit = config.max_station_walk_min
+    near = _listing(access_text=f"小田急線「代々木上原」徒歩{int(limit)}分")
+    far = _listing(access_text=f"小田急線「代々木上原」徒歩{int(limit) + 1}分")
+    mansion = ptype(config, "mansion")
+    assert scoring.score_listing(near, mansion, config) != scoring.REJECTED
+    assert scoring.score_listing(far, mansion, config) == scoring.REJECTED
+    assert "min walk" in far["rejected"]

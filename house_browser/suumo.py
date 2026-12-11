@@ -18,6 +18,7 @@ from .parse import (
     parse_price_man,
     parse_walk_min,
     parse_year,
+    walk_min_for_station,
 )
 
 LOG = logging.getLogger(__name__)
@@ -125,7 +126,16 @@ def passes_prefilter(record: dict, config: Config) -> bool:
         and (record.get("area_sqm") or 0) >= pf.min_area_sqm
         and (record.get("built_year") or 0) >= pf.min_built_year
         and (layout_room_count(record.get("layout")) or 0) >= pf.min_rooms
+        and _near_a_station(record, config)
     )
+
+
+def _near_a_station(record: dict, config: Config) -> bool:
+    for station in config.stations:
+        walk = walk_min_for_station(record.get("access_text"), station.name)
+        if walk is not None and walk <= config.max_station_walk_min:
+            return True
+    return False
 
 
 def is_over_hard_budget(price_man: float | None, kind: str, config: Config) -> bool:

@@ -37,11 +37,12 @@ def walk_curve(minutes: float | None, ideal: float, maximum: float) -> float:
 
 
 def station_matches(record: dict, config: Config) -> tuple[dict[str, int], dict[str, int]]:
-    """Configured stations reachable on foot per the access text: (exact, nearby), name -> walk min."""
+    """Configured stations within max_station_walk_min on foot per the access text:
+    (exact, nearby), name -> walk min."""
     exact, nearby = {}, {}
     for station in config.stations:
         walk = walk_min_for_station(record.get("access_text"), station.name)
-        if walk is not None:
+        if walk is not None and walk <= config.max_station_walk_min:
             (exact if station.priority == "exact" else nearby)[station.name] = walk
     return exact, nearby
 
@@ -226,7 +227,7 @@ def score_listing(record: dict, ptype: PropertyType, config: Config, today: date
     record["rejected"] = None
 
     if not exact and not nearby:
-        record["rejected"] = "no configured station within walking distance"
+        record["rejected"] = f"no configured station within {config.max_station_walk_min:g} min walk"
     elif is_over_hard_budget(record.get("price_man"), record["kind"], config):
         record["rejected"] = "over hard budget"
     elif not is_freehold(record):
