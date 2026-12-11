@@ -34,6 +34,8 @@ stations = [
   { name = "初台",         priority = "exact",  preference = 7.0 },
   { name = "原宿",         priority = "exact",  preference = 8.0 },
   { name = "表参道",       priority = "exact",  preference = 8.0 },
+  { name = "笹塚",         priority = "exact",  preference = 7.0 },
+  { name = "高円寺",       priority = "exact",  preference = 6.5 },
   { name = "登戸",         priority = "exact",  preference = 2.0, prefecture = "kanagawa" },
   { name = "代々木八幡",   priority = "nearby", preference = 6.3 },
   { name = "参宮橋",       priority = "nearby", preference = 6.3 },
@@ -108,6 +110,15 @@ weight = 1.05
 ideal_walk_min = 3
 max_walk_min = 12
 
+# Count mode: scored on how many cafes are within count_radius_m, not on the nearest one.
+# count_points = share of the full 20 points for 0, 1, 2, 3+ cafes (last entry covers 3 and up).
+[amenities.cafe]
+label = "cafe"
+tags = ["amenity=cafe", "shop=coffee"]
+weight = 0.9                 # max 18, same as convenience store
+count_radius_m = 500         # ~8 min walk
+count_points = [0, 0.5, 0.5, 1.0]
+
 # Multipliers on each reference scoring factor (1.0 = as in the reference).
 [weights]
 station = 1.0        # which station, by preference   (max ~25.5)
@@ -116,7 +127,7 @@ area = 1.0           # floor area                     (max 18)
 layout = 1.0         # LDK / SLDK                     (max 16)
 price = 1.0          # closeness to ideal price       (max 10.5)
 age = 1.0            # building age                   (max 13)
-dishwasher = 1.0     # +10 found / -3 not found
+dishwasher = 0.4     # +10 found / -3 not found -> +4 / -1.2 (retrofit is cheap)
 brightness = 1.0     # sunlight keywords              (max 8)
 ceiling = 1.0        # ceiling / window keywords      (max 5)
 basement = 1.0       # -14 for basement-like units

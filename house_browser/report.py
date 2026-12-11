@@ -37,7 +37,8 @@ def _amenity_line(record: dict, config: Config) -> str:
             parts.append(f"{amenity.label}: none within {config.amenity_search.radius_m} m")
         else:
             name = f" ({hit['name']})" if hit["name"] else ""
-            parts.append(f"{amenity.label}: {hit['walk_min']} min / {hit['distance_m']} m{name}")
+            count = f", {hit['count']} within {amenity.count_radius_m} m" if "count" in hit else ""
+            parts.append(f"{amenity.label}: {hit['walk_min']} min / {hit['distance_m']} m{name}{count}")
     return "; ".join(parts)
 
 

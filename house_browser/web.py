@@ -105,7 +105,8 @@ def create_app(config_path: str | Path, port: int) -> FastAPI:
     @app.post("/api/config/amenity")
     def set_amenity(body: dict[str, Any] = Body(...)):
         return browser.set_amenity(body["key"], body.get("label"), body.get("tags"), body.get("weight"),
-                                   body.get("ideal_walk_min"), body.get("max_walk_min"))
+                                   body.get("ideal_walk_min"), body.get("max_walk_min"),
+                                   body.get("count_radius_m"), body.get("count_points"))
 
     @app.delete("/api/config/amenity/{key}")
     def remove_amenity(key: str):

@@ -95,16 +95,30 @@ def test_score_breakdown(config):
     b = r["breakdown"]
     assert b["station"] == 10 + 9.0 * 1.5
     assert b["station_walk"] == 20
-    assert b["convenience"] == 20
-    assert b["grocery"] == scoring.walk_curve(15, 3, 12)
-    assert b["dishwasher"] == 10 and b["brightness"] == 3.0 and b["ceiling"] == 2.0
+    w = {a.key: a.weight for a in config.amenities}
+    assert b["convenience"] == round(20 * w["convenience"], 2)
+    assert b["grocery"] == round(scoring.walk_curve(15, 3, 12) * w["grocery"], 2)
+    assert b["cafe"] == 0  # no cafe in the fixture
+    assert b["dishwasher"] == round(10 * config.weight("dishwasher"), 2) and b["brightness"] == 3.0 and b["ceiling"] == 2.0
     assert r["score"] == round(sum(b.values()), 2)
 
 
 def test_unknown_location_penalised(config):
     r = _listing(amenities=None)
     scoring.score_listing(r, ptype(config, "mansion"), config)
-    assert r["breakdown"]["convenience"] == -4 and r["breakdown"]["grocery"] == -4
+    w = {a.key: a.weight for a in config.amenities}
+    assert r["breakdown"]["convenience"] == round(-4 * w["convenience"], 2)
+    assert r["breakdown"]["grocery"] == round(-4 * w["grocery"], 2)
+    assert r["breakdown"]["cafe"] == 0  # count mode: unknown scores nothing
+
+
+@pytest.mark.parametrize("count,share", [(0, 0), (1, 0.5), (2, 0.5), (3, 1), (7, 1)])
+def test_cafe_count_points(config, count, share):
+    cafe = next(a for a in config.amenities if a.key == "cafe")
+    r = _listing()
+    r["amenities"]["cafe"] = {"name": "", "distance_m": 50, "walk_min": 1, "count": count} if count else None
+    scoring.score_listing(r, ptype(config, "mansion"), config)
+    assert r["breakdown"]["cafe"] == round(20 * share * cafe.weight, 2)
 
 
 def test_rejections(config):
@@ -139,7 +153,29 @@ def test_nearest_amenities(config):
     assert found["grocery"]["distance_m"] == round(haversine_m(lat, lon, 35.6790, 139.6749))
     # 222 m * 1.25 detour / 80 m/min = 3.5 -> rounds up to 4 min
     assert found["grocery"]["walk_min"] == 4
+    assert "count" not in found["convenience"]
+    assert found["cafe"] is None
     assert '["shop"="convenience"]' in build_query((35.66, 139.66, 35.68, 139.68), config.amenities)
+
+
+def test_cafe_count_within_radius(config):
+    lat, lon = 35.6770, 139.6749
+    places = [  # ~11 m, ~333 m, ~667 m north
+        {"lat": 35.6771, "lon": 139.6749, "tags": {"amenity": "cafe"}},
+        {"lat": 35.6800, "lon": 139.6749, "tags": {"shop": "coffee"}},
+        {"lat": 35.6830, "lon": 139.6749, "tags": {"amenity": "cafe"}},
+    ]
+    found = nearest_amenities(lat, lon, places, config)
+    assert found["cafe"]["count"] == 2  # third is beyond count_radius_m = 500
+
+
+def test_count_radius_must_fit_search_radius(tmp_path):
+    text = (CONFIG.read_text(encoding="utf-8")
+            .replace("count_radius_m = 500", "count_radius_m = 5000"))
+    path = tmp_path / "config.toml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ConfigError, match="count_radius_m"):
+        load_config(path)
 
 
 def test_tiles_cover_radius():

@@ -60,7 +60,8 @@ def _summary(record: dict, config: Config) -> dict:
         "stations": sorted({**exact, **nearby}, key=lambda n: {**exact, **nearby}[n]),
         "station_walks": {**nearby, **exact},  # name -> walk minutes, every matched station
         "amenities": None if amenities is None else {
-            k: (None if v is None else {"walk_min": v["walk_min"], "distance_m": v["distance_m"], "name": v["name"]})
+            k: (None if v is None else {"walk_min": v["walk_min"], "distance_m": v["distance_m"], "name": v["name"],
+                       **({"count": v["count"]} if "count" in v else {})})
             for k, v in amenities.items()
         },
         "breakdown": record.get("breakdown") or {},
@@ -329,7 +330,8 @@ class HouseBrowser:
                          for p in c.property_types},
             "amenities": [
                 {"key": a.key, "label": a.label, "tags": [f"{k}={v}" for k, v in a.tags],
-                 "weight": a.weight, "ideal_walk_min": a.ideal_walk_min, "max_walk_min": a.max_walk_min}
+                 "weight": a.weight, "ideal_walk_min": a.ideal_walk_min, "max_walk_min": a.max_walk_min,
+                 "count_radius_m": a.count_radius_m, "count_points": list(a.count_points)}
                 for a in c.amenities
             ],
             "amenity_search": {k: v for k, v in vars(c.amenity_search).items() if k != "overpass_endpoints"},
@@ -400,7 +402,8 @@ class HouseBrowser:
 
     def set_amenity(self, key: str, label: str | None = None, tags: list[str] | None = None,
                     weight: float | None = None, ideal_walk_min: float | None = None,
-                    max_walk_min: float | None = None, rescore: bool = True) -> dict:
+                    max_walk_min: float | None = None, count_radius_m: int | None = None,
+                    count_points: list[float] | None = None, rescore: bool = True) -> dict:
         def change(doc):
             amenities = doc.setdefault("amenities", tomlkit.table(is_super_table=True))
             if key not in amenities:
@@ -409,7 +412,8 @@ class HouseBrowser:
                 amenities[key] = tomlkit.table()
             entry = amenities[key]
             for name, value in (("label", label), ("tags", tags), ("weight", weight),
-                                ("ideal_walk_min", ideal_walk_min), ("max_walk_min", max_walk_min)):
+                                ("ideal_walk_min", ideal_walk_min), ("max_walk_min", max_walk_min),
+                                ("count_radius_m", count_radius_m), ("count_points", count_points)):
                 if value is not None:
                     entry[name] = value
         return self._edit_config(change, rescore)

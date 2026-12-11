@@ -209,6 +209,12 @@ def amenity_minutes_beyond_radius(config: Config) -> float:
     return math.ceil(s.radius_m * s.detour_factor / s.walk_speed_m_per_min) + 1
 
 
+def count_points(count: int, amenity) -> float:
+    """Count-mode amenity: share of 20 points by how many lie within count_radius_m."""
+    shares = amenity.count_points
+    return 20.0 * shares[min(count, len(shares) - 1)]
+
+
 # -- whole-listing score ----------------------------------------------------
 
 def score_listing(record: dict, ptype: PropertyType, config: Config, today: date | None = None) -> float:
@@ -257,6 +263,10 @@ def score_listing(record: dict, ptype: PropertyType, config: Config, today: date
 
     found = record.get("amenities")
     for amenity in config.amenities:
+        if amenity.count_radius_m is not None:
+            hit = (found or {}).get(amenity.key)
+            breakdown[amenity.key] = round(count_points(hit.get("count", 0) if hit else 0, amenity) * amenity.weight, 2)
+            continue
         if found is None:  # no map pin, or Overpass failed: distance unknown
             minutes = None
         elif found.get(amenity.key) is None:  # nothing within the search radius

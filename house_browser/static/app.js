@@ -35,6 +35,9 @@ function amenityLabel(key) {
   const a = state.config?.amenities.find(a => a.key === key);
   return a ? a.label : key;
 }
+function countRadius(key) {
+  return state.config?.amenities.find(a => a.key === key)?.count_radius_m || null;
+}
 function shortAmenity(key) {
   const label = amenityLabel(key);
   return label.replace(/ store$/, "");
@@ -94,8 +97,9 @@ async function loadListings(append = false) {
 function cardHTML(s) {
   const mark = s.mark?.status || "";
   const stores = s.amenities
-    ? Object.entries(s.amenities).map(([k, v]) =>
-        v ? `<span class="chip ${v.walk_min > 10 ? "far" : ""}">${esc(shortAmenity(k))} ${v.walk_min} min</span>`
+    ? Object.entries(s.amenities).map(([k, v]) => countRadius(k)
+        ? `<span class="chip ${(v?.count || 0) === 0 ? "far" : ""}">${esc(shortAmenity(k))} ×${v?.count || 0}</span>`
+        : v ? `<span class="chip ${v.walk_min > 10 ? "far" : ""}">${esc(shortAmenity(k))} ${v.walk_min} min</span>`
           : `<span class="chip far">no ${esc(shortAmenity(k))}</span>`).join("")
     : `<span class="chip">stores unknown</span>`;
   const want = $("#filters").elements.station.value;  // with a station filter, show that station
@@ -172,7 +176,7 @@ async function openListing(id) {
     .join("");
   const storeLines = s.amenities_detail
     ? Object.entries(s.amenities_detail).map(([k, v]) => v
-        ? `<div><span class='tag'>${esc(shortAmenity(k))}</span> ${v.walk_min} min · ${v.distance_m} m ${v.name ? `<span class="muted">(${esc(v.name)})</span>` : ""}</div>`
+        ? `<div><span class='tag'>${esc(shortAmenity(k))}</span> ${countRadius(k) ? `${v.count} within ${countRadius(k)} m · nearest ` : ""}${v.walk_min} min · ${v.distance_m} m ${v.name ? `<span class="muted">(${esc(v.name)})</span>` : ""}</div>`
         : `<div><span class='tag'>${esc(shortAmenity(k))}</span> <span class="muted">none within search radius</span></div>`).join("")
     : `<div class="muted">Store distances unknown (${s.coords ? "lookup failed; rescore retries" : "no map pin"}).</div>`;
   const kw = Object.entries(s.keyword_hits || {}).filter(([, v]) => v.length)
@@ -329,8 +333,11 @@ function renderSettings() {
     <tr data-key="${esc(a.key)}">
       <td>${esc(a.label)}<br><span class="facts">${esc(a.tags.join(", "))}</span></td>
       <td><input class="num" type="number" step="0.1" data-f="weight" value="${a.weight}"></td>
-      <td><input class="num" type="number" step="1" data-f="ideal_walk_min" value="${a.ideal_walk_min}"></td>
-      <td><input class="num" type="number" step="1" data-f="max_walk_min" value="${a.max_walk_min}"></td>
+      ${a.count_radius_m
+        ? `<td><input class="num" type="number" step="50" data-f="count_radius_m" value="${a.count_radius_m}" title="count within metres"></td>
+           <td><input class="num" data-f="count_points" data-list value="${esc(a.count_points.join(", "))}" title="share of 20 pts for 0, 1, 2, … places"></td>`
+        : `<td><input class="num" type="number" step="1" data-f="ideal_walk_min" value="${a.ideal_walk_min}"></td>
+           <td><input class="num" type="number" step="1" data-f="max_walk_min" value="${a.max_walk_min}"></td>`}
       <td><button class="row-btn" data-remove-amenity="${esc(a.key)}" title="Remove">✕</button></td>
     </tr>`).join("");
   const b = c.budget;
@@ -362,7 +369,7 @@ function renderSettings() {
 
     <div class="panel" id="p-amenities">
       <h3>Walking distance to places</h3>
-      <p class="hint">20 pts at ≤ ideal minutes, 2 pts at max, negative beyond; times weight. Tags are OpenStreetMap tags.</p>
+      <p class="hint">20 pts at ≤ ideal minutes, 2 pts at max, negative beyond; times weight. Count-mode places (radius m · shares for 0, 1, 2, … places) score 20 × share instead. Tags are OpenStreetMap tags.</p>
       <table class="edit"><thead><tr><th>Place</th><th>Weight</th><th>Ideal</th><th>Max</th><th></th></tr></thead>
         <tbody>${amenityRows}</tbody>
         <tfoot><tr>
@@ -451,7 +458,11 @@ function wireSettings() {
       await saveWith("msg-amenities", async () => {
         for (const row of $$("#p-amenities tbody tr")) {
           const body = { key: row.dataset.key };
-          for (const el of $$("[data-f]", row)) body[el.dataset.f] = Number(el.value);
+          for (const el of $$("[data-f]", row)) {
+            body[el.dataset.f] = "list" in el.dataset
+              ? el.value.split(",").map(x => Number(x.trim())).filter(x => !Number.isNaN(x))
+              : Number(el.value);
+          }
           await api("/api/config/amenity", { method: "POST", body });
         }
       });

@@ -38,6 +38,10 @@ class Amenity:
     weight: float
     ideal_walk_min: float
     max_walk_min: float
+    # Count mode: score how many matches lie within count_radius_m instead of the nearest's walk.
+    # count_points[n] = share of the full 20 points for n places; the last entry covers n and up.
+    count_radius_m: int | None = None
+    count_points: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -216,11 +220,21 @@ def load_config(path: str | Path) -> Config:
             weight=float(entry.get("weight", 1.0)),
             ideal_walk_min=float(entry.get("ideal_walk_min", 3)),
             max_walk_min=float(entry.get("max_walk_min", 12)),
+            count_radius_m=int(entry["count_radius_m"]) if "count_radius_m" in entry else None,
+            count_points=tuple(float(x) for x in entry.get("count_points", [])),
         )
         if amenity.weight < 0:
             raise ConfigError(f"{where}: weight must be 0 or more")
         if amenity.max_walk_min <= amenity.ideal_walk_min:
             raise ConfigError(f"{where}: max_walk_min must be greater than ideal_walk_min")
+        if amenity.count_radius_m is not None:
+            if not 0 < amenity.count_radius_m <= amenity_search.radius_m:
+                raise ConfigError(f"{where}: count_radius_m must be between 1 and amenity_search.radius_m "
+                                  f"({amenity_search.radius_m})")
+            if len(amenity.count_points) < 2 or any(not 0 <= x <= 1 for x in amenity.count_points):
+                raise ConfigError(f"{where}: count_points needs 2+ shares between 0 and 1, e.g. [0, 0.5, 0.5, 1]")
+        elif amenity.count_points:
+            raise ConfigError(f"{where}: count_points needs count_radius_m")
         amenities.append(amenity)
 
     weights = {name: 1.0 for name in WEIGHT_FACTORS}

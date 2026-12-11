@@ -100,6 +100,7 @@ def build_server(web_url: str) -> MCPServer:
             status=status, strict_only=strict_only, sort=sort, dedupe=one_per_building,
             limit=min(limit, 50), offset=offset,
         )
+        counted = {a.key for a in _svc().config().amenities if a.count_radius_m is not None}
         compact = []
         for s in result["results"]:
             stores = s["amenities"] or {}
@@ -110,6 +111,8 @@ def build_server(web_url: str) -> MCPServer:
                 "station": station or s["station"],
                 "station_walk_min": s["station_walks"].get(station) if station else s["station_walk_min"],
                 "store_walk_min": {k: (v or {}).get("walk_min") for k, v in stores.items()},
+                "store_count": {k: (v or {}).get("count", 0) for k, v in stores.items()
+                                if k in counted},
                 "strict_match": s["strict"], "mark": (s["mark"] or {}).get("status"),
                 "note": (s["mark"] or {}).get("note") or None, "url": s["url"],
             })
@@ -181,11 +184,16 @@ def build_server(web_url: str) -> MCPServer:
         weight: float | None = None,
         ideal_walk_min: float | None = None,
         max_walk_min: float | None = None,
+        count_radius_m: int | None = None,
+        count_points: list[float] | None = None,
     ) -> dict[str, Any]:
-        """Add or change a place whose walking distance is scored (existing: convenience, grocery).
+        """Add or change a scored nearby place (existing: convenience, grocery, cafe).
         osm_tags are OpenStreetMap tags like "leisure=park" or "amenity=pharmacy".
-        Points: 20 at <= ideal_walk_min, 2 at max_walk_min, negative beyond; times weight."""
-        return _brief(_svc().set_amenity(key, label, osm_tags, weight, ideal_walk_min, max_walk_min))
+        Default (walk) mode: 20 points at <= ideal_walk_min, 2 at max_walk_min, negative beyond.
+        Count mode (set count_radius_m): 20 x count_points[n] for n places within count_radius_m,
+        last entry covers n and up, e.g. [0, 0.5, 0.5, 1]. Either way times weight."""
+        return _brief(_svc().set_amenity(key, label, osm_tags, weight, ideal_walk_min, max_walk_min,
+                                         count_radius_m, count_points))
 
     @tool
     def remove_amenity(key: str) -> dict[str, Any]:
@@ -233,7 +241,9 @@ def _brief(result: dict) -> dict:
         "saved": True,
         "stations": [f"{s['name']} ({s['priority']}, {s['preference']:g})" for s in c["stations"]],
         "weights": {k: v for k, v in c["weights"].items() if v != 1.0},
-        "amenities": {a["key"]: {"weight": a["weight"], "ideal": a["ideal_walk_min"], "max": a["max_walk_min"]}
+        "amenities": {a["key"]: ({"weight": a["weight"], "count_radius_m": a["count_radius_m"],
+                                  "count_points": a["count_points"]} if a["count_radius_m"] else
+                                 {"weight": a["weight"], "ideal": a["ideal_walk_min"], "max": a["max_walk_min"]})
                       for a in c["amenities"]},
         "budget": c["budget"],
     }

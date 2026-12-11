@@ -123,20 +123,26 @@ def _matches(amenity: Amenity, tags: dict[str, str]) -> bool:
 
 
 def nearest_amenities(lat: float, lon: float, places: list[dict], config: Config) -> dict[str, dict | None]:
-    """amenity key -> {name, distance_m, walk_min} of the nearest match, or None if none in radius."""
+    """amenity key -> {name, distance_m, walk_min} of the nearest match, or None if none in radius.
+    Count-mode amenities also get count: matches within their count_radius_m."""
     search = config.amenity_search
     out: dict[str, dict | None] = {}
     for amenity in config.amenities:
         best = None
+        count = 0
         for place in places:
             if not _matches(amenity, place["tags"]):
                 continue
             distance = haversine_m(lat, lon, place["lat"], place["lon"])
+            if amenity.count_radius_m is not None and distance <= amenity.count_radius_m:
+                count += 1
             if best is None or distance < best["distance_m"]:
                 best = {"name": place["tags"].get("name", ""), "distance_m": round(distance),
                         "lat": place["lat"], "lon": place["lon"]}
         if best is not None:
             street_m = best["distance_m"] * search.detour_factor
             best["walk_min"] = max(1, math.ceil(street_m / search.walk_speed_m_per_min))
+            if amenity.count_radius_m is not None:
+                best["count"] = count
         out[amenity.key] = best
     return out
