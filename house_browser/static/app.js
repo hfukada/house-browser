@@ -399,9 +399,10 @@ function renderSettings() {
     <div class="panel" id="p-budget">
       <h3>Budget (万円)</h3>
       <p class="hint">Price points peak at ideal; at or above hard max a listing is rejected.</p>
+      ${Object.entries(b).map(([kind, kb]) => `<h4>${kind === "mansion" ? "Apartments" : "Houses"}</h4>
       <div class="weights">
-        ${["min", "ideal", "target_max", "hard_max"].map(k => `<label>${k.replace("_", " ")} <input type="number" step="500" data-budget="${k}" value="${b[k]}"></label>`).join("")}
-      </div>
+        ${["min", "ideal", "target_max", "hard_max"].map(k => `<label>${k.replace("_", " ")} <input type="number" step="any" data-budget="${kind}.${k}" value="${kb[k]}"></label>`).join("")}
+      </div>`).join("")}
       <div class="btn-row"><button class="btn" id="save-budget">Save budget</button><span class="msg" id="msg-budget"></span></div>
     </div>
 
@@ -493,7 +494,8 @@ function wireSettings() {
       await saveWith("msg-budget", async () => {
         for (const el of $$("[data-budget]")) {
           const v = Number(el.value);
-          if (v !== state.config.budget[el.dataset.budget])
+          const [kind, key] = el.dataset.budget.split(".");
+          if (v !== state.config.budget[kind][key])
             await api("/api/config/setting", { method: "POST", body: { path: `budget.${el.dataset.budget}`, value: v } });
         }
       });

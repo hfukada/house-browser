@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -5,7 +6,7 @@ import pytest
 
 from house_browser import running, scoring
 from house_browser.amenities import build_query, haversine_m, nearest_amenities, tiles_around
-from house_browser.config import ConfigError, RunningPath, load_config
+from house_browser.config import Budget, ConfigError, RunningPath, load_config
 from house_browser.parse import (
     parse_coords,
     parse_price_man,
@@ -18,7 +19,9 @@ CONFIG = Path(__file__).resolve().parent.parent / "config.toml"
 
 @pytest.fixture(scope="module")
 def config():
-    return load_config(CONFIG)
+    """The real config, with the reference budget so price tests don't depend on the owner's limits."""
+    return replace(load_config(CONFIG), budget=Budget(min=8000, ideal=11000, target_max=15000, hard_max=16000),
+                   kind_budgets={})
 
 
 def ptype(config, kind):
@@ -61,13 +64,13 @@ def test_walk_curve_matches_reference():
 
 
 def test_price_matches_reference(config):
-    assert scoring.standard_price_points(11000, config) == 10.5
-    assert scoring.standard_price_points(12000, config) == 10.3
-    assert scoring.standard_price_points(14000, config) == 4.0
-    assert scoring.standard_price_points(16500, config) == -8
-    assert scoring.mansion_price_points(13900, config) == 10.5
-    assert scoring.mansion_price_points(15000, config) == 5.0
-    assert scoring.mansion_price_points(16000, config) == -8
+    assert scoring.standard_price_points(11000, config.budget) == 10.5
+    assert scoring.standard_price_points(12000, config.budget) == 10.3
+    assert scoring.standard_price_points(14000, config.budget) == 4.0
+    assert scoring.standard_price_points(16500, config.budget) == -8
+    assert scoring.mansion_price_points(13900, config.budget) == 10.5
+    assert scoring.mansion_price_points(15000, config.budget) == 5.0
+    assert scoring.mansion_price_points(16000, config.budget) == -8
 
 
 def test_age(config):
@@ -133,7 +136,7 @@ def test_weights_scale_factors(config, tmp_path):
     text = CONFIG.read_text(encoding="utf-8").replace("area = 1.0", "area = 0.5")
     path = tmp_path / "config.toml"
     path.write_text(text, encoding="utf-8")
-    half = load_config(path)
+    half = replace(load_config(path), budget=config.budget, kind_budgets={})
     r = _listing()
     scoring.score_listing(r, ptype(half, "mansion"), half)
     assert r["breakdown"]["area"] == 9.0
@@ -231,3 +234,25 @@ def test_path_lines_filters_by_name_and_longitude():
     geometry = [{"lat": 35.7, "lon": lon} for lon in (139.70, 139.72, 139.74)]
     elements = [{"tags": {"name": "神田川"}, "geometry": geometry}, {"tags": {"name": "他"}, "geometry": geometry}]
     assert running.path_lines(path, elements) == [[(35.7, 139.70), (35.7, 139.72)]]
+
+
+def test_budget_per_kind(tmp_path):
+    text = CONFIG.read_text(encoding="utf-8")
+    start, end = text.index("[budget]"), text.index("# Cheap filter applied")
+    path = tmp_path / "config.toml"
+    path.write_text(text[:start] + """[budget]
+min = 8000
+ideal = 9000
+target_max = 10000
+hard_max = 10001
+[budget.mansion]
+ideal = 8500
+target_max = 9000
+hard_max = 9001
+""" + text[end:], encoding="utf-8")
+    cfg = load_config(path)
+    assert cfg.budget_for("mansion").min == 8000  # inherited
+    for kind, price, over in (("mansion", 9000, False), ("mansion", 9001, True), ("house", 10000, False), ("house", 10002, True)):
+        r = _listing(kind=kind, price_man=price)
+        scoring.score_listing(r, ptype(cfg, kind), cfg)
+        assert (r["rejected"] == "over hard budget") is over, (kind, price)

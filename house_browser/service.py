@@ -30,7 +30,7 @@ SORTS = {
 }
 STATUS_FILTERS = ("not_rejected", "any", "liked", "maybe", "rejected", "unmarked")
 # Settings that set_setting may change, as "section.key".
-EDITABLE_SECTIONS = ("budget", "prefilter", "strict", "property.mansion", "property.house", "amenity_search", "scrape")
+EDITABLE_SECTIONS = ("budget", "budget.mansion", "budget.house", "prefilter", "strict", "property.mansion", "property.house", "amenity_search", "scrape")
 
 
 def _summary(record: dict, config: Config) -> dict:
@@ -324,7 +324,7 @@ class HouseBrowser:
                 for s in c.stations
             ],
             "weights": c.weights,
-            "budget": vars(c.budget),
+            "budget": {p.kind: vars(c.budget_for(p.kind)) for p in c.property_types},
             "prefilter": vars(c.prefilter),
             "strict": vars(c.strict),
             "property": {p.kind: {"walk_target_min": p.walk_target_min, "walk_max_min": p.walk_max_min}
@@ -431,7 +431,7 @@ class HouseBrowser:
         return self._edit_config(change, rescore)
 
     def set_setting(self, path: str, value, rescore: bool = True) -> dict:
-        """e.g. set_setting('budget.ideal', 12000) or set_setting('strict.min_area_sqm', 70)."""
+        """e.g. set_setting('budget.mansion.hard_max', 9001) or set_setting('strict.min_area_sqm', 70)."""
         section, _, key = path.rpartition(".")
         if section not in EDITABLE_SECTIONS or not key:
             raise ConfigError(f"'{path}' is not editable; use one of {', '.join(EDITABLE_SECTIONS)} + '.<key>'")

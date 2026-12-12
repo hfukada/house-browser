@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 from datetime import date, datetime
 
-from .config import Config, PropertyType
+from .config import Budget, Config, PropertyType
 from .parse import (
     floor_level,
     layout_room_count,
@@ -90,8 +90,7 @@ def layout_points(layout: str | None) -> float:
     return -8
 
 
-def standard_price_points(price: float | None, config: Config) -> float:
-    b = config.budget
+def standard_price_points(price: float | None, b: Budget) -> float:
     if not price:
         return -6
     if price > b.ideal:
@@ -114,15 +113,14 @@ def standard_price_points(price: float | None, config: Config) -> float:
     return -8
 
 
-def mansion_price_points(price: float | None, config: Config) -> float:
+def mansion_price_points(price: float | None, b: Budget) -> float:
     """Like the standard curve, but flat at the top from ideal to ideal+3000."""
-    b = config.budget
     if not price:
         return -6
     if price >= b.hard_max:
         return -8
     if price <= b.ideal:
-        return standard_price_points(price, config)
+        return standard_price_points(price, b)
     plateau_end = min(b.ideal + 3000, b.target_max)
     if price <= plateau_end:
         return 10.5
@@ -257,7 +255,7 @@ def score_listing(record: dict, ptype: PropertyType, config: Config, today: date
         "station_walk": walk_curve(walk[1] if walk else None, 3.0, ptype.walk_max_min),
         "area": area_points(record.get("area_sqm")),
         "layout": layout_points(record.get("layout")),
-        "price": price_fn(record.get("price_man"), config),
+        "price": price_fn(record.get("price_man"), config.budget_for(record["kind"])),
         "age": age_points(record.get("built_year"), today),
         "dishwasher": 10.0 if hits["dishwasher"] else -3.0,
         "brightness": min(8.0, len(hits["brightness"]) * 1.5),
@@ -296,7 +294,7 @@ def score_listing(record: dict, ptype: PropertyType, config: Config, today: date
 
 
 def strict_match(record: dict, ptype: PropertyType, config: Config) -> bool:
-    s, b = config.strict, config.budget
+    s, b = config.strict, config.budget_for(record["kind"])
     price = record.get("price_man") or 0
     if record["kind"] == "mansion":
         in_budget = b.min <= price < b.hard_max

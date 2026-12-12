@@ -121,7 +121,7 @@ def passes_prefilter(record: dict, config: Config) -> bool:
     pf = config.prefilter
     price = record.get("price_man") or 0
     return (
-        config.budget.min <= price
+        config.budget_for(record["kind"]).min <= price
         and not is_over_hard_budget(price, record["kind"], config)
         and (record.get("area_sqm") or 0) >= pf.min_area_sqm
         and (record.get("built_year") or 0) >= pf.min_built_year
@@ -142,8 +142,8 @@ def is_over_hard_budget(price_man: float | None, kind: str, config: Config) -> b
     if not price_man:
         return False
     if kind == "mansion":
-        return price_man >= config.budget.hard_max
-    return price_man > config.budget.hard_max
+        return price_man >= config.budget_for(kind).hard_max
+    return price_man > config.budget_for(kind).hard_max
 
 
 # -- detail pages -----------------------------------------------------------

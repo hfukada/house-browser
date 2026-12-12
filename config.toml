@@ -76,9 +76,15 @@ output_dir = "output"
 
 [budget]
 min = 8000          # below this: not fetched in detail, price score penalised
-ideal = 11000       # price score peaks here
-target_max = 15000  # top of the comfortable range
-hard_max = 16000    # at/above this: rejected outright
+ideal = 9000        # price score peaks here
+target_max = 10000  # top of the comfortable range: 1億
+hard_max = 10001    # at/above this: rejected outright (just over 1億, so exactly 1億 still counts)
+
+# Per-type overrides of [budget]: also [budget.house]. Unset keys use the values above.
+[budget.mansion]
+ideal = 8500        # full price points from here up to target_max
+target_max = 9000
+hard_max = 9001     # exactly 9000 still counts
 
 # Cheap filter applied before fetching a listing's detail page.
 [prefilter]

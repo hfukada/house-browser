@@ -105,6 +105,11 @@ class Config:
     max_station_walk_min: float = 15.0  # stations farther than this on foot never count
     station_by_name: dict[str, Station] = field(default_factory=dict)
 
+    kind_budgets: dict[str, Budget] = field(default_factory=dict)  # from [budget.mansion] / [budget.house]
+
+    def budget_for(self, kind: str) -> Budget:
+        return self.kind_budgets.get(kind, self.budget)
+
     def weight(self, factor: str) -> float:
         return self.weights.get(factor, 1.0)
 
@@ -133,6 +138,18 @@ def _parse_tag(text: str, where: str) -> tuple[str, str]:
         raise ConfigError(f"{where}: tag '{text}' must look like key=value or key=*")
     key, value = text.split("=", 1)
     return key.strip(), value.strip()
+
+
+def _parse_budget(table: dict, where: str) -> Budget:
+    budget = Budget(
+        min=float(table.get("min", 8000)),
+        ideal=float(table.get("ideal", 11000)),
+        target_max=float(table.get("target_max", 15000)),
+        hard_max=float(table.get("hard_max", 16000)),
+    )
+    if not budget.min <= budget.ideal <= budget.target_max <= budget.hard_max:
+        raise ConfigError(f"{where}: need min <= ideal <= target_max <= hard_max")
+    return budget
 
 
 def _parse_running(raw: dict) -> Running:
@@ -220,14 +237,13 @@ def load_config(path: str | Path) -> Config:
         )
 
     b = raw.get("budget", {})
-    budget = Budget(
-        min=float(b.get("min", 8000)),
-        ideal=float(b.get("ideal", 11000)),
-        target_max=float(b.get("target_max", 15000)),
-        hard_max=float(b.get("hard_max", 16000)),
-    )
-    if not budget.min <= budget.ideal <= budget.target_max <= budget.hard_max:
-        raise ConfigError("budget: need min <= ideal <= target_max <= hard_max")
+    budget = _parse_budget(b, "budget")
+    kind_budgets = {}
+    for kind in _PROPERTY_DEFAULTS:
+        overrides = b.get(kind, {})
+        if not isinstance(overrides, dict):
+            raise ConfigError(f"budget.{kind}: must be a section, e.g. budget.{kind}.hard_max")
+        kind_budgets[kind] = _parse_budget({**b, **overrides}, f"budget.{kind}")
 
     pf = raw.get("prefilter", {})
     max_station_walk = float(pf.get("max_station_walk_min", 15))
@@ -305,6 +321,7 @@ def load_config(path: str | Path) -> Config:
         stations=tuple(stations),
         property_types=tuple(property_types),
         budget=budget,
+        kind_budgets=kind_budgets,
         prefilter=prefilter,
         max_station_walk_min=max_station_walk,
         strict=strict,

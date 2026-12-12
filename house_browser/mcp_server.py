@@ -204,8 +204,8 @@ def build_server(web_url: str) -> MCPServer:
 
     @tool
     def set_setting(path: str, value: float | int | bool | str) -> dict[str, Any]:
-        """Change one setting by "section.key". Sections: budget (min, ideal, target_max, hard_max
-        in 万円), prefilter / strict (min_area_sqm, min_built_year, min_rooms, require_ldk),
+        """Change one setting by "section.key". Sections: budget.mansion / budget.house
+        (min, ideal, target_max, hard_max in 万円; plain budget.* is the default for both), prefilter / strict (min_area_sqm, min_built_year, min_rooms, require_ldk),
         property.mansion / property.house (walk_target_min, walk_max_min),
         amenity_search (radius_m, detour_factor, ...), scrape (detail_refresh_days, shortlist_size, ...)."""
         return _brief(_svc().set_setting(path, value))

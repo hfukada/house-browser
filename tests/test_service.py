@@ -9,7 +9,7 @@ from house_browser.service import HouseBrowser
 CONFIG = Path(__file__).resolve().parent.parent / "config.toml"
 
 
-def _record(listing_id, access, price=11000, area=75, coords=None, **extra):
+def _record(listing_id, access, price=9000, area=75, coords=None, **extra):
     r = {
         "listing_id": listing_id, "kind": "mansion", "url": f"https://suumo.jp/x/nc_{listing_id}/",
         "title": f"listing {listing_id}", "property_name": f"building {listing_id}",
@@ -87,3 +87,11 @@ def test_new_amenity_needs_tags(browser):
         browser.set_amenity("park", rescore=False)
     browser.set_amenity("park", tags=["leisure=park"], weight=0.5, rescore=False)
     assert any(a.key == "park" and a.weight == 0.5 for a in browser.config().amenities)
+
+
+def test_budget_setting_per_kind(browser):
+    browser.set_setting("budget.mansion.ideal", 8200, rescore=False)
+    budget = browser.config_view()["budget"]
+    assert budget["mansion"]["ideal"] == 8200 and budget["house"]["ideal"] != 8200
+    with pytest.raises(ConfigError):
+        browser.set_setting("budget.mansion", 9000, rescore=False)  # a section, not a value

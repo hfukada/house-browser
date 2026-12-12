@@ -57,7 +57,7 @@ After code changes: `systemctl --user restart house-browser`.
 | Section | What it sets |
 |---|---|
 | `stations` | Station name, `exact`/`nearby`, preference 0–10, prefecture. SUUMO codes are looked up automatically. |
-| `[budget]` | Price range in 万円: min, ideal, target_max, hard_max. |
+| `[budget]` | Price range in 万円: min, ideal, target_max, hard_max. Override per type in `[budget.mansion]` / `[budget.house]`. |
 | `[prefilter]`, `[strict]` | Thresholds for fetching detail pages and for the shortlist's first tier. |
 | `[property.*]` | Station-walk target and the walk time where points bottom out. |
 | `[amenities.*]` | Places to walk to: OSM tags, weight, ideal / max walk minutes. Add your own (park, gym, ...). |
