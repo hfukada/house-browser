@@ -225,6 +225,16 @@ def running_path_points(record: dict, config: Config) -> float:
     return 0.0
 
 
+def large_park_points(record: dict, config: Config) -> float:
+    """Points of the first walk-time band reached; 0 beyond the last band or if unknown."""
+    hit = record.get("large_park")
+    if hit:
+        for walk_min, points in config.large_park.bands:
+            if hit["walk_min"] <= walk_min:
+                return points
+    return 0.0
+
+
 # -- whole-listing score ----------------------------------------------------
 
 def score_listing(record: dict, ptype: PropertyType, config: Config, today: date | None = None) -> float:
@@ -266,6 +276,8 @@ def score_listing(record: dict, ptype: PropertyType, config: Config, today: date
     }
     if config.running.paths:
         raw["running_path"] = running_path_points(record, config)
+    if config.large_park:
+        raw["large_park"] = large_park_points(record, config)
     if record["kind"] == "house":
         raw["house_stories"] = house_story_points(record)
         land = record.get("land_area_sqm")

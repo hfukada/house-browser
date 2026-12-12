@@ -11,6 +11,7 @@ from . import db, running, scoring, suumo
 from .amenities import PlaceSource, nearest_amenities
 from .config import Config, ConfigError, PropertyType, load_config
 from .http import Fetcher
+from .parks import ParkSource
 from .report import write_reports
 from .stations import resolve_stations
 
@@ -51,6 +52,13 @@ def _attach_running_path(listings: dict[str, dict], config: Config, conn: sqlite
     for record in listings.values():
         coords = record.get("coords")
         record["running_path"] = running.nearest_path(coords[0], coords[1], paths) if coords and paths else None
+
+
+def _attach_large_park(listings: dict[str, dict], config: Config, conn: sqlite3.Connection, fetcher: Fetcher) -> None:
+    source = ParkSource(config, conn, fetcher) if config.large_park else None
+    for record in listings.values():
+        coords = record.get("coords")
+        record["large_park"] = source.nearest(coords[0], coords[1]) if coords and source else None
 
 
 def _rank_and_report(listings: dict[str, dict], ptype: PropertyType, config: Config) -> list[dict]:
@@ -96,6 +104,7 @@ def scrape(config: Config, ptype: PropertyType, conn: sqlite3.Connection, fetche
 
     _attach_amenities(listings, config, conn, fetcher)
     _attach_running_path(listings, config, conn, fetcher)
+    _attach_large_park(listings, config, conn, fetcher)
     _rank_and_report(listings, ptype, config)
     db.save_identities(conn, ptype.kind, listings)
     db.save_listings(conn, ptype.kind, listings, mark_inactive=not only_stations)
@@ -108,6 +117,7 @@ def rescore(config: Config, ptype: PropertyType, conn: sqlite3.Connection, fetch
         return
     _attach_amenities(listings, config, conn, fetcher)  # cached unless amenity tags changed
     _attach_running_path(listings, config, conn, fetcher)
+    _attach_large_park(listings, config, conn, fetcher)
     _rank_and_report(listings, ptype, config)
     db.save_listings(conn, ptype.kind, listings, mark_inactive=False)
 

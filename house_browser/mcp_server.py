@@ -115,6 +115,7 @@ def build_server(web_url: str) -> MCPServer:
                                 if k in counted},
                 "running_path": {"name": s["running_path"]["name"], "distance_m": s["running_path"]["distance_m"]}
                                 if s["running_path"] else None,
+                "large_park": {k: s["large_park"][k] for k in ("name", "walk_min")} if s["large_park"] else None,
                 "strict_match": s["strict"], "mark": (s["mark"] or {}).get("status"),
                 "note": (s["mark"] or {}).get("note") or None, "url": s["url"],
             })
@@ -175,7 +176,8 @@ def build_server(web_url: str) -> MCPServer:
     def set_weight(factor: str, value: float) -> dict[str, Any]:
         """Multiply one scoring factor (1.0 = default; 0 turns it off). Factors: station,
         station_walk, area, layout, price, age, dishwasher, brightness, ceiling, basement,
-        house_stories, land_area, freshness, missing_detail, running_path. Amenity weights: use set_amenity."""
+        house_stories, land_area, freshness, missing_detail, running_path,
+        large_park. Amenity weights: use set_amenity."""
         return _brief(_svc().set_weight(factor, value))
 
     @tool

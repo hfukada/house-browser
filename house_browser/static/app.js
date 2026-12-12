@@ -29,7 +29,7 @@ const FACTOR_LABELS = {
   station: "station", station_walk: "station walk", area: "floor area", layout: "layout", price: "price",
   age: "building age", dishwasher: "dishwasher", brightness: "sunlight", ceiling: "ceiling/windows",
   basement: "basement", house_stories: "storeys", land_area: "land area", freshness: "freshness",
-  missing_detail: "missing detail", running_path: "running path",
+  missing_detail: "missing detail", running_path: "running path", large_park: "large park",
 };
 function miles(m) { return `${(m / 1609.344).toFixed(2)} mi`; }
 function amenityLabel(key) {
@@ -105,6 +105,8 @@ function cardHTML(s) {
     : `<span class="chip">stores unknown</span>`;
   const run = s.running_path
     ? `<span class="chip ${s.breakdown.running_path > 0 ? "" : "far"}">${esc(s.running_path.name)} ${miles(s.running_path.distance_m)}</span>` : "";
+  const park = s.large_park?.walk_min
+    ? `<span class="chip ${s.breakdown.large_park > 0 ? "" : "far"}">${esc(s.large_park.name || "park")} ${s.large_park.walk_min} min</span>` : "";
   const want = $("#filters").elements.station.value;  // with a station filter, show that station
   const [stName, stWalk] = want && s.station_walks[want] !== undefined
     ? [want, s.station_walks[want]] : [s.station, s.station_walk_min];
@@ -121,7 +123,7 @@ function cardHTML(s) {
       <div class="card-title" title="${esc(s.name)}">${esc(s.name)}</div>
       <div class="price">${yen(s.price_man)}</div>
       <div class="facts">${esc(facts)}</div>
-      <div class="chips">${station}${run}${stores}</div>
+      <div class="chips">${station}${run}${park}${stores}</div>
       ${s.mark?.note ? `<div class="note-snip">“${esc(s.mark.note)}”</div>` : ""}
       <div class="card-actions">${markButtons(mark)}</div>
     </div>
@@ -184,6 +186,9 @@ async function openListing(id) {
     : `<div class="muted">Store distances unknown (${s.coords ? "lookup failed; rescore retries" : "no map pin"}).</div>`;
   const runLine = s.running_path
     ? `<div><span class='tag'>running</span> ${esc(s.running_path.name)} — ${miles(s.running_path.distance_m)} direct</div>` : "";
+  const parkLine = !s.large_park ? "" : s.large_park.walk_min
+    ? `<div><span class='tag'>park</span> ${s.large_park.walk_min} min · ${s.large_park.distance_m} m <span class="muted">(${esc(s.large_park.name || "unnamed")}, ${(s.large_park.area_sqm / 10000).toFixed(1)} ha)</span></div>`
+    : `<div><span class='tag'>park</span> <span class="muted">no large park within search radius</span></div>`;
   const kw = Object.entries(s.keyword_hits || {}).filter(([, v]) => v.length)
     .map(([g, words]) => words.map(w => `<span class="chip">${esc(w)}</span>`).join("")).join("");
   const overview = Object.entries(s.overview || {})
@@ -217,7 +222,7 @@ async function openListing(id) {
       </div>
       <div>
         <h3>Location</h3>
-        <div class="dist-list">${stationLines || "<div class='muted'>No configured station within walking distance.</div>"}${storeLines}${runLine}</div>
+        <div class="dist-list">${stationLines || "<div class='muted'>No configured station within walking distance.</div>"}${storeLines}${runLine}${parkLine}</div>
         ${s.coords ? `<div class="minimap" id="minimap"></div>` : ""}
       </div>
       ${kw ? `<div><h3>Matched keywords</h3><div class="chips">${kw}</div></div>` : ""}
@@ -279,6 +284,12 @@ function drawMiniMap(s) {
     L.circleMarker([r.lat, r.lon], { radius: 6, color: "#2f6fb3", fillColor: "#2f6fb3", fillOpacity: .9 })
       .addTo(miniMap).bindTooltip(`${esc(r.name)} ${miles(r.distance_m)}`,
         { permanent: true, direction: r.lon >= s.coords[1] ? "right" : "left", offset: [r.lon >= s.coords[1] ? 8 : -8, 0] });
+  }
+  if (s.large_park?.walk_min) {
+    const p = s.large_park;
+    pts.push([p.lat, p.lon]);
+    L.circleMarker([p.lat, p.lon], { radius: 6, color: "#3c9a4b", fillColor: "#3c9a4b", fillOpacity: .9 })
+      .addTo(miniMap).bindTooltip(`park: ${esc(p.name || "unnamed")} (${p.walk_min} min)`);
   }
   if (pts.length > 1) miniMap.fitBounds(pts, { padding: [30, 30], maxZoom: 17 });
 }

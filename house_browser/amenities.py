@@ -54,12 +54,12 @@ def build_query(bbox: tuple[float, float, float, float], amenities: tuple[Amenit
     return f"[out:json][timeout:60];({parts});out center tags;"
 
 
-def tiles_around(lat: float, lon: float, radius_m: float) -> set[tuple[int, int]]:
+def tiles_around(lat: float, lon: float, radius_m: float, size: float = TILE_DEG) -> set[tuple[int, int]]:
     """Grid tiles that overlap a circle of radius_m around the point."""
     dlat = radius_m / 111_320
     dlon = radius_m / (111_320 * math.cos(math.radians(lat)))
-    rows = range(math.floor((lat - dlat) / TILE_DEG), math.floor((lat + dlat) / TILE_DEG) + 1)
-    cols = range(math.floor((lon - dlon) / TILE_DEG), math.floor((lon + dlon) / TILE_DEG) + 1)
+    rows = range(math.floor((lat - dlat) / size), math.floor((lat + dlat) / size) + 1)
+    cols = range(math.floor((lon - dlon) / size), math.floor((lon + dlon) / size) + 1)
     return {(r, c) for r in rows for c in cols}
 
 

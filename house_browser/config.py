@@ -70,6 +70,14 @@ class Running:
 
 
 @dataclass(frozen=True)
+class LargePark:
+    """Walk to the edge of the nearest park of at least min_area_sqm: points of the first band reached, else 0."""
+    tags: tuple[tuple[str, str], ...]
+    min_area_sqm: float
+    bands: tuple[tuple[float, float], ...]  # (walk_min, points), nearest first
+
+
+@dataclass(frozen=True)
 class Budget:
     min: float
     ideal: float
@@ -97,6 +105,7 @@ class Config:
     weights: dict[str, float]
     keywords: dict[str, tuple[str, ...]]
     running: Running
+    large_park: LargePark | None  # None = not scored
     request_delay_s: float
     detail_refresh_days: int
     shortlist_size: int
@@ -123,7 +132,7 @@ _PROPERTY_DEFAULTS = {
 WEIGHT_FACTORS = (
     "station", "station_walk", "area", "layout", "price", "age", "dishwasher",
     "brightness", "ceiling", "basement", "house_stories", "land_area",
-    "freshness", "missing_detail", "running_path",
+    "freshness", "missing_detail", "running_path", "large_park",
 )
 
 
@@ -179,6 +188,25 @@ def _parse_running(raw: dict) -> Running:
     if len(box) != 4 or box[0] >= box[2] or box[1] >= box[3]:
         raise ConfigError("running.search_box: need [south, west, north, east]")
     return Running(tuple(paths), bands, box)
+
+
+def _parse_large_park(raw: dict) -> LargePark | None:
+    if not raw:
+        return None
+    where = "large_park"
+    park = LargePark(
+        tags=tuple(_parse_tag(t, where) for t in raw.get("tags", ["leisure=park"])),
+        min_area_sqm=float(raw.get("min_area_sqm", 10000)),
+        bands=tuple((float(_require(b, "walk_min", f"{where}.bands")), float(_require(b, "points", f"{where}.bands")))
+                    for b in _require(raw, "bands", where)),
+    )
+    if not park.tags or not park.bands:
+        raise ConfigError(f"{where}: 'tags' and 'bands' must not be empty")
+    if park.min_area_sqm <= 0:
+        raise ConfigError(f"{where}: min_area_sqm must be more than 0")
+    if any(near[0] >= far[0] for near, far in zip(park.bands, park.bands[1:])):
+        raise ConfigError(f"{where}.bands: walk_min must increase from one band to the next")
+    return park
 
 
 def load_config(path: str | Path) -> Config:
@@ -330,6 +358,7 @@ def load_config(path: str | Path) -> Config:
         weights=weights,
         keywords=keywords,
         running=_parse_running(raw.get("running", {})),
+        large_park=_parse_large_park(raw.get("large_park", {})),
         request_delay_s=float(scrape.get("request_delay_s", 1.0)),
         detail_refresh_days=int(scrape.get("detail_refresh_days", 7)),
         shortlist_size=int(scrape.get("shortlist_size", 20)),

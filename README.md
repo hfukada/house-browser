@@ -62,6 +62,7 @@ After code changes: `systemctl --user restart house-browser`.
 | `[property.*]` | Station-walk target and the walk time where points bottom out. |
 | `[amenities.*]` | Places to walk to: OSM tags, weight, ideal / max walk minutes. Add your own (park, gym, ...). |
 | `[running]` | Running paths (OSM names) and points per distance band. |
+| `[large_park]` | Minimum park size and points per walk-time band. |
 | `[weights]` | Multiplier per scoring factor; 1.0 = reference. |
 | `[keywords]` | Detail-page words for dishwasher, sunlight, ceiling height. |
 
@@ -75,6 +76,7 @@ Changes to stations, weights, budget, keywords or amenities take effect with
 | station | 10 + preference × 1.5 (+0.5 per extra matched station, max +2); nearby stations less |
 | station_walk, convenience, grocery | 20 at ≤ 3 min → 2 at max minutes → −2.5/min after (floor −10); unknown −4 |
 | running_path | direct distance to the nearest path: 20 within 0.3 mi, 18 within 0.7, 13 within 1.0, else 0 |
+| large_park | walk to the edge of the nearest park of 10,000㎡ or more: 10 within 8 min, 5 within 10, else 0 |
 | area | ≥75㎡ 18, ≥70 16, ≥65 12, ≥60 3, else −10 |
 | layout | SLDK/+S 16, 3LDK+ 15, 2LDK 12, else −8 |
 | price | peaks at 10.5 around `ideal`; falls off towards `hard_max` |

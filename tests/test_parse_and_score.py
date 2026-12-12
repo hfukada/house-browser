@@ -1,10 +1,11 @@
+import math
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
 import pytest
 
-from house_browser import running, scoring
+from house_browser import db, parks, running, scoring
 from house_browser.amenities import build_query, haversine_m, nearest_amenities, tiles_around
 from house_browser.config import Budget, ConfigError, RunningPath, load_config
 from house_browser.parse import (
@@ -256,3 +257,53 @@ hard_max = 9001
         r = _listing(kind=kind, price_man=price)
         scoring.score_listing(r, ptype(cfg, kind), cfg)
         assert (r["rejected"] == "over hard budget") is over, (kind, price)
+
+
+# -- large parks ------------------------------------------------------------
+
+@pytest.mark.parametrize("walk,points", [(1, 10), (8, 10), (9, 5), (10, 5), (11, 0)])
+def test_large_park_bands(config, walk, points):
+    r = _listing(large_park={"name": "x", "walk_min": walk})
+    scoring.score_listing(r, ptype(config, "mansion"), config)
+    assert r["breakdown"]["large_park"] == points * config.weight("large_park")
+
+
+@pytest.mark.parametrize("found", [None, {}])
+def test_no_large_park_scores_zero(config, found):
+    r = _listing(large_park=found)
+    scoring.score_listing(r, ptype(config, "mansion"), config)
+    assert r["breakdown"]["large_park"] == 0
+
+
+def _square(lat, lon, side_m):
+    d, e = side_m / 111_195, side_m / 111_195 / math.cos(math.radians(lat))
+    return [{"lat": a, "lon": o} for a, o in ((lat, lon), (lat, lon + e), (lat + d, lon + e), (lat + d, lon), (lat, lon))]
+
+
+def test_parse_parks_drops_small_and_joins_relation_outlines():
+    big = _square(35.68, 139.67, 200)
+    elements = [
+        {"type": "way", "id": 1, "tags": {"name": "playground"}, "geometry": _square(35.68, 139.67, 50)},
+        {"type": "way", "id": 2, "tags": {"name": "big"}, "geometry": big},
+        {"type": "relation", "id": 3, "tags": {}, "members": [  # second half runs backwards
+            {"role": "outer", "geometry": big[:3]}, {"role": "outer", "geometry": big[2:][::-1]}]},
+    ]
+    found = parks.parse_parks(elements, 10000)
+    assert [p["id"] for p in found] == ["way/2", "relation/3"]
+    assert all(p["area_sqm"] == pytest.approx(40000, rel=0.01) for p in found)
+
+
+def test_large_park_walk_is_to_the_edge(config, tmp_path):
+    class FakeFetcher:
+        def post_json(self, url, data, headers=None):
+            # 2 km wide park whose south edge is 500 m north of the listing
+            return {"elements": [{"type": "way", "id": 1, "tags": {"name": "big"},
+                                  "geometry": _square(35.65 + 500 / 111_195, 139.64, 2000)}]}
+    source = parks.ParkSource(config, db.connect(tmp_path), FakeFetcher())
+    hit = source.nearest(35.65, 139.65)
+    assert hit["name"] == "big" and hit["distance_m"] == 500 and hit["walk_min"] == 8
+    assert source.nearest(35.62, 139.65) == {}
+
+
+def test_park_query_keeps_relation_members(config):
+    assert parks.build_park_query((35.6, 139.6, 35.7, 139.7), config).endswith("out geom;")

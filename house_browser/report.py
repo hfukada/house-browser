@@ -13,7 +13,7 @@ from .scoring import target_walk
 _JSON_FIELDS = (
     "listing_id", "url", "title", "property_name", "address", "price_man", "area_sqm",
     "land_area_sqm", "layout", "built_year", "access_text", "coords", "preview_image_url",
-    "score", "strict_match", "breakdown", "station_matches", "amenities", "running_path", "keyword_hits",
+    "score", "strict_match", "breakdown", "station_matches", "amenities", "running_path", "large_park", "keyword_hits",
     "detail_summary", "first_seen_at",
 )
 
@@ -48,6 +48,15 @@ def _running_line(record: dict) -> str:
     return f"{hit['name']}, {hit['distance_m'] / M_PER_MILE:.2f} mi direct" if hit else "unknown"
 
 
+def _park_line(record: dict, config: Config) -> str:
+    hit = record.get("large_park")
+    if hit is None:
+        return "unknown"
+    if not hit:
+        return f"none within {config.amenity_search.radius_m} m"
+    return f"{hit['name'] or 'unnamed'}, {hit['walk_min']} min / {hit['distance_m']} m ({hit['area_sqm'] / 10000:.1f} ha)"
+
+
 def write_markdown(shortlist: list[dict], ptype: PropertyType, config: Config, path: Path) -> None:
     lines = [f"# Top {len(shortlist)} {ptype.label}s — {date.today().isoformat()}", ""]
     for rank, r in enumerate(shortlist, 1):
@@ -64,6 +73,7 @@ def write_markdown(shortlist: list[dict], ptype: PropertyType, config: Config, p
             f"- Station: {station}",
             f"- Nearby: {_amenity_line(r, config)}",
             *([f"- Running path: {_running_line(r)}"] if config.running.paths else []),
+            *([f"- Large park: {_park_line(r, config)}"] if config.large_park else []),
             f"- Address: {r.get('address') or 'n/a'}",
             f"- Points: {breakdown}",
             f"- {r['url']}",

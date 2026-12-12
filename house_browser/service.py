@@ -65,6 +65,7 @@ def _summary(record: dict, config: Config) -> dict:
             for k, v in amenities.items()
         },
         "running_path": record.get("running_path"),  # {name, distance_m, lat, lon}
+        "large_park": record.get("large_park"),  # {name, area_sqm, distance_m, walk_min, lat, lon}, {} = none near
         "breakdown": record.get("breakdown") or {},
         "image": record.get("preview_image_url") or "",
         "coords": record.get("coords"),
@@ -339,6 +340,10 @@ class HouseBrowser:
             "running": {
                 "paths": [p.name for p in c.running.paths],
                 "bands": [{"within_mi": mi, "points": points} for mi, points in c.running.bands],
+            },
+            "large_park": c.large_park and {
+                "min_area_sqm": c.large_park.min_area_sqm,
+                "bands": [{"walk_min": m, "points": points} for m, points in c.large_park.bands],
             },
             "keywords": {k: list(v) for k, v in c.keywords.items()},
             "scrape": {"property_types": [p.kind for p in c.property_types],
