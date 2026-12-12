@@ -144,6 +144,36 @@ weight = 0.9                 # max 18, same as convenience store
 count_radius_m = 500         # ~8 min walk
 count_points = [0, 0.5, 0.5, 1.0]
 
+# ---------------------------------------------------------------------------
+# Running paths: direct (straight-line) distance to the nearest path below.
+# The first band reached gives the points; beyond the last band scores 0.
+# Scale it with `running_path` under [weights] (default 1.0).
+#   osm     = OSM tags of the path's ways, "name=..."
+#   min_lon / max_lon = optional, drop the part west / east of this longitude
+# ---------------------------------------------------------------------------
+[running]
+bands = [
+  { within_mi = 0.3, points = 20 },
+  { within_mi = 0.7, points = 18 },
+  { within_mi = 1.0, points = 13 },
+]
+paths = [
+  { name = "Zenpukuji River",  osm = ["name=善福寺川"] },
+  # east of Edogawabashi the river runs under the expressway
+  { name = "Kanda River",      osm = ["name=神田川"], max_lon = 139.73 },
+  { name = "Kitazawagawa",     osm = ["name=北沢川緑道"] },
+  # the greenway is only partly named in OSM; it follows the buried river from here east
+  { name = "Karasuyamagawa",   osm = ["name=烏山川暗渠", "name=烏山川緑道"], min_lon = 139.621 },
+  { name = "Meguro River",     osm = ["name=目黒川", "name=目黒川緑道"] },
+  # additions
+  { name = "Jakuzuregawa",     osm = ["name=蛇崩川緑道"] },
+  { name = "Myoshoji River",   osm = ["name=妙正寺川"] },
+  { name = "Tamagawa",         osm = ["name=多摩川サイクリングロード", "name=多摩川サイクリングコース", "name=多摩川遊歩道", "name=かわさき多摩川ふれあいロード"] },
+  { name = "Nogawa",           osm = ["name=野川"] },
+  # east of Takaido the canal is buried
+  { name = "Tamagawa Josui",   osm = ["name=玉川上水"], max_lon = 139.61 },
+]
+
 # Multipliers on each reference scoring factor (1.0 = as in the reference).
 [weights]
 station = 1.0        # which station, by preference   (max ~25.5)

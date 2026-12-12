@@ -68,6 +68,21 @@ def _tile_bbox(tile: tuple[int, int]) -> tuple[float, float, float, float]:
     return r * TILE_DEG, c * TILE_DEG, (r + 1) * TILE_DEG, (c + 1) * TILE_DEG
 
 
+def query_overpass(query: str, config: Config, fetcher: Fetcher) -> list[dict] | None:
+    """Run a query, trying every endpoint in a few rounds; None if all of them fail."""
+    for pause in RETRY_PAUSES_S:
+        time.sleep(pause)
+        for endpoint in config.amenity_search.overpass_endpoints:
+            payload = fetcher.post_json(endpoint, {"data": query}, headers=OVERPASS_HEADERS)
+            if payload is None or "elements" not in payload:
+                continue
+            if payload.get("remark", "").startswith("runtime error"):
+                LOG.warning("Overpass %s: %s", endpoint, payload["remark"][:120])
+                continue
+            return payload["elements"]
+    return None
+
+
 class PlaceSource:
     """Fetches and caches OSM places per tile for one run."""
 
@@ -86,25 +101,18 @@ class PlaceSource:
         if tile in self.failed_tiles:
             return None
         query = build_query(_tile_bbox(tile), self.config.amenities)
-        for pause in RETRY_PAUSES_S:
-            time.sleep(pause)
-            for endpoint in self.config.amenity_search.overpass_endpoints:
-                payload = self.fetcher.post_json(endpoint, {"data": query}, headers=OVERPASS_HEADERS)
-                if payload is None or "elements" not in payload:
-                    continue
-                if payload.get("remark", "").startswith("runtime error"):
-                    LOG.warning("Overpass %s: %s", endpoint, payload["remark"][:120])
-                    continue
-                places = []
-                for element in payload["elements"]:
-                    point = element if "lat" in element else element.get("center")
-                    if point:
-                        places.append({"lat": point["lat"], "lon": point["lon"], "tags": element.get("tags", {})})
-                db.save_amenities(self.conn, key, {"places": places})
-                return places
-        LOG.warning("map tile %s: every Overpass server failed; `house-browser rescore` will retry", tile)
-        self.failed_tiles.add(tile)
-        return None
+        elements = query_overpass(query, self.config, self.fetcher)
+        if elements is None:
+            LOG.warning("map tile %s: every Overpass server failed; `house-browser rescore` will retry", tile)
+            self.failed_tiles.add(tile)
+            return None
+        places = []
+        for element in elements:
+            point = element if "lat" in element else element.get("center")
+            if point:
+                places.append({"lat": point["lat"], "lon": point["lon"], "tags": element.get("tags", {})})
+        db.save_amenities(self.conn, key, {"places": places})
+        return places
 
     def places_near(self, lat: float, lon: float) -> list[dict] | None:
         """Every matching place within the search radius, or None if any covering tile failed."""

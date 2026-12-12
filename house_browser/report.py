@@ -7,12 +7,13 @@ from datetime import date
 from pathlib import Path
 
 from .config import Config, PropertyType
+from .running import M_PER_MILE
 from .scoring import target_walk
 
 _JSON_FIELDS = (
     "listing_id", "url", "title", "property_name", "address", "price_man", "area_sqm",
     "land_area_sqm", "layout", "built_year", "access_text", "coords", "preview_image_url",
-    "score", "strict_match", "breakdown", "station_matches", "amenities", "keyword_hits",
+    "score", "strict_match", "breakdown", "station_matches", "amenities", "running_path", "keyword_hits",
     "detail_summary", "first_seen_at",
 )
 
@@ -42,6 +43,11 @@ def _amenity_line(record: dict, config: Config) -> str:
     return "; ".join(parts)
 
 
+def _running_line(record: dict) -> str:
+    hit = record.get("running_path")
+    return f"{hit['name']}, {hit['distance_m'] / M_PER_MILE:.2f} mi direct" if hit else "unknown"
+
+
 def write_markdown(shortlist: list[dict], ptype: PropertyType, config: Config, path: Path) -> None:
     lines = [f"# Top {len(shortlist)} {ptype.label}s — {date.today().isoformat()}", ""]
     for rank, r in enumerate(shortlist, 1):
@@ -57,6 +63,7 @@ def write_markdown(shortlist: list[dict], ptype: PropertyType, config: Config, p
             f" · built {r.get('built_year') or '?'}",
             f"- Station: {station}",
             f"- Nearby: {_amenity_line(r, config)}",
+            *([f"- Running path: {_running_line(r)}"] if config.running.paths else []),
             f"- Address: {r.get('address') or 'n/a'}",
             f"- Points: {breakdown}",
             f"- {r['url']}",

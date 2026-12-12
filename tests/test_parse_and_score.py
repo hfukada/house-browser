@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from house_browser import scoring
+from house_browser import running, scoring
 from house_browser.amenities import build_query, haversine_m, nearest_amenities, tiles_around
-from house_browser.config import ConfigError, load_config
+from house_browser.config import ConfigError, RunningPath, load_config
 from house_browser.parse import (
     parse_coords,
     parse_price_man,
@@ -200,3 +200,34 @@ def test_station_walk_hard_limit(config):
     assert scoring.score_listing(near, mansion, config) != scoring.REJECTED
     assert scoring.score_listing(far, mansion, config) == scoring.REJECTED
     assert "min walk" in far["rejected"]
+
+
+# -- running paths ----------------------------------------------------------
+
+@pytest.mark.parametrize("miles,points", [(0.0, 20), (0.29, 20), (0.31, 18), (0.69, 18), (0.71, 13), (0.99, 13), (1.01, 0)])
+def test_running_path_bands(config, miles, points):
+    r = _listing(running_path={"name": "x", "distance_m": round(miles * running.M_PER_MILE), "lat": 0, "lon": 0})
+    scoring.score_listing(r, ptype(config, "mansion"), config)
+    assert r["breakdown"]["running_path"] == points * config.weight("running_path")
+
+
+def test_running_path_unknown_scores_zero(config):
+    r = _listing()
+    scoring.score_listing(r, ptype(config, "mansion"), config)
+    assert r["breakdown"]["running_path"] == 0
+
+
+def test_nearest_path_measures_to_the_line_not_its_points():
+    # a 2-point line passing ~222 m north of the listing, whose ends are ~1.8 km away
+    paths = {"far": [[(35.70, 139.65), (35.70, 139.69)]], "near": [[(35.679, 139.65), (35.679, 139.69)]]}
+    hit = running.nearest_path(35.677, 139.67, paths)
+    assert hit["name"] == "near"
+    assert hit["distance_m"] == round(haversine_m(35.677, 139.67, 35.679, 139.67))
+    assert (hit["lat"], hit["lon"]) == (35.679, 139.67)
+
+
+def test_path_lines_filters_by_name_and_longitude():
+    path = RunningPath("Kanda", (("name", "神田川"),), max_lon=139.73)
+    geometry = [{"lat": 35.7, "lon": lon} for lon in (139.70, 139.72, 139.74)]
+    elements = [{"tags": {"name": "神田川"}, "geometry": geometry}, {"tags": {"name": "他"}, "geometry": geometry}]
+    assert running.path_lines(path, elements) == [[(35.7, 139.70), (35.7, 139.72)]]

@@ -54,6 +54,22 @@ class AmenitySearch:
 
 
 @dataclass(frozen=True)
+class RunningPath:
+    name: str
+    osm: tuple[tuple[str, str], ...]  # OSM (key, value) of its ways, e.g. ("name", "善福寺川")
+    min_lon: float = -180.0  # cut the path to this longitude range
+    max_lon: float = 180.0
+
+
+@dataclass(frozen=True)
+class Running:
+    """Direct distance to the nearest path: points of the first band it falls in, else 0."""
+    paths: tuple[RunningPath, ...] = ()
+    bands: tuple[tuple[float, float], ...] = ()  # (within_mi, points), nearest first
+    search_box: tuple[float, float, float, float] = (35.5, 139.4, 35.8, 139.85)  # south, west, north, east
+
+
+@dataclass(frozen=True)
 class Budget:
     min: float
     ideal: float
@@ -80,6 +96,7 @@ class Config:
     amenities: tuple[Amenity, ...]
     weights: dict[str, float]
     keywords: dict[str, tuple[str, ...]]
+    running: Running
     request_delay_s: float
     detail_refresh_days: int
     shortlist_size: int
@@ -101,7 +118,7 @@ _PROPERTY_DEFAULTS = {
 WEIGHT_FACTORS = (
     "station", "station_walk", "area", "layout", "price", "age", "dishwasher",
     "brightness", "ceiling", "basement", "house_stories", "land_area",
-    "freshness", "missing_detail",
+    "freshness", "missing_detail", "running_path",
 )
 
 
@@ -116,6 +133,35 @@ def _parse_tag(text: str, where: str) -> tuple[str, str]:
         raise ConfigError(f"{where}: tag '{text}' must look like key=value or key=*")
     key, value = text.split("=", 1)
     return key.strip(), value.strip()
+
+
+def _parse_running(raw: dict) -> Running:
+    paths = []
+    for i, entry in enumerate(raw.get("paths", [])):
+        where = f"running.paths[{i}]"
+        path = RunningPath(
+            name=str(_require(entry, "name", where)),
+            osm=tuple(_parse_tag(t, where) for t in _require(entry, "osm", where)),
+            min_lon=float(entry.get("min_lon", -180)),
+            max_lon=float(entry.get("max_lon", 180)),
+        )
+        if not path.osm:
+            raise ConfigError(f"{where}: 'osm' is empty")
+        if path.name in {p.name for p in paths}:
+            raise ConfigError(f"{where}: path '{path.name}' is listed twice")
+        paths.append(path)
+    bands = tuple(
+        (float(_require(b, "within_mi", "running.bands")), float(_require(b, "points", "running.bands")))
+        for b in raw.get("bands", [])
+    )
+    if paths and not bands:
+        raise ConfigError("running: 'bands' is empty")
+    if any(near[0] >= far[0] for near, far in zip(bands, bands[1:])):
+        raise ConfigError("running.bands: within_mi must increase from one band to the next")
+    box = tuple(float(x) for x in raw.get("search_box", Running.search_box))
+    if len(box) != 4 or box[0] >= box[2] or box[1] >= box[3]:
+        raise ConfigError("running.search_box: need [south, west, north, east]")
+    return Running(tuple(paths), bands, box)
 
 
 def load_config(path: str | Path) -> Config:
@@ -266,6 +312,7 @@ def load_config(path: str | Path) -> Config:
         amenities=tuple(amenities),
         weights=weights,
         keywords=keywords,
+        running=_parse_running(raw.get("running", {})),
         request_delay_s=float(scrape.get("request_delay_s", 1.0)),
         detail_refresh_days=int(scrape.get("detail_refresh_days", 7)),
         shortlist_size=int(scrape.get("shortlist_size", 20)),

@@ -64,6 +64,7 @@ def _summary(record: dict, config: Config) -> dict:
                        **({"count": v["count"]} if "count" in v else {})})
             for k, v in amenities.items()
         },
+        "running_path": record.get("running_path"),  # {name, distance_m, lat, lon}
         "breakdown": record.get("breakdown") or {},
         "image": record.get("preview_image_url") or "",
         "coords": record.get("coords"),
@@ -335,6 +336,10 @@ class HouseBrowser:
                 for a in c.amenities
             ],
             "amenity_search": {k: v for k, v in vars(c.amenity_search).items() if k != "overpass_endpoints"},
+            "running": {
+                "paths": [p.name for p in c.running.paths],
+                "bands": [{"within_mi": mi, "points": points} for mi, points in c.running.bands],
+            },
             "keywords": {k: list(v) for k, v in c.keywords.items()},
             "scrape": {"property_types": [p.kind for p in c.property_types],
                        "request_delay_s": c.request_delay_s, "detail_refresh_days": c.detail_refresh_days,

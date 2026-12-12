@@ -7,7 +7,7 @@ import logging
 import sqlite3
 import sys
 
-from . import db, scoring, suumo
+from . import db, running, scoring, suumo
 from .amenities import PlaceSource, nearest_amenities
 from .config import Config, ConfigError, PropertyType, load_config
 from .http import Fetcher
@@ -44,6 +44,13 @@ def _attach_amenities(listings: dict[str, dict], config: Config, conn: sqlite3.C
         missing += places is None
     if missing:
         LOG.warning("%d listing(s) have no store distances yet; run `house-browser rescore` later", missing)
+
+
+def _attach_running_path(listings: dict[str, dict], config: Config, conn: sqlite3.Connection, fetcher: Fetcher) -> None:
+    paths = running.load_paths(config, conn, fetcher) if config.running.paths else None
+    for record in listings.values():
+        coords = record.get("coords")
+        record["running_path"] = running.nearest_path(coords[0], coords[1], paths) if coords and paths else None
 
 
 def _rank_and_report(listings: dict[str, dict], ptype: PropertyType, config: Config) -> list[dict]:
@@ -88,6 +95,7 @@ def scrape(config: Config, ptype: PropertyType, conn: sqlite3.Connection, fetche
         record["first_seen_at"] = history.get(record["identity_key"], db.now_iso())
 
     _attach_amenities(listings, config, conn, fetcher)
+    _attach_running_path(listings, config, conn, fetcher)
     _rank_and_report(listings, ptype, config)
     db.save_identities(conn, ptype.kind, listings)
     db.save_listings(conn, ptype.kind, listings, mark_inactive=not only_stations)
@@ -99,6 +107,7 @@ def rescore(config: Config, ptype: PropertyType, conn: sqlite3.Connection, fetch
         print(f"{ptype.kind}: nothing stored yet; run `house-browser scrape` first")
         return
     _attach_amenities(listings, config, conn, fetcher)  # cached unless amenity tags changed
+    _attach_running_path(listings, config, conn, fetcher)
     _rank_and_report(listings, ptype, config)
     db.save_listings(conn, ptype.kind, listings, mark_inactive=False)
 

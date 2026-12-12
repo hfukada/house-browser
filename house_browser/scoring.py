@@ -16,6 +16,7 @@ from .parse import (
     parse_jp_date,
     walk_min_for_station,
 )
+from .running import M_PER_MILE
 from .suumo import is_over_hard_budget
 
 REJECTED = -999.0
@@ -216,6 +217,16 @@ def count_points(count: int, amenity) -> float:
     return 20.0 * shares[min(count, len(shares) - 1)]
 
 
+def running_path_points(record: dict, config: Config) -> float:
+    """Points of the first distance band reached; 0 beyond the last band or if unknown."""
+    hit = record.get("running_path")
+    if hit:
+        for within_mi, points in config.running.bands:
+            if hit["distance_m"] <= within_mi * M_PER_MILE:
+                return points
+    return 0.0
+
+
 # -- whole-listing score ----------------------------------------------------
 
 def score_listing(record: dict, ptype: PropertyType, config: Config, today: date | None = None) -> float:
@@ -255,6 +266,8 @@ def score_listing(record: dict, ptype: PropertyType, config: Config, today: date
         "freshness": freshness_points(record, today),
         "missing_detail": 0.0 if record.get("detail_summary") else -2.0,
     }
+    if config.running.paths:
+        raw["running_path"] = running_path_points(record, config)
     if record["kind"] == "house":
         raw["house_stories"] = house_story_points(record)
         land = record.get("land_area_sqm")
