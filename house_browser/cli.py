@@ -5,9 +5,10 @@ from __future__ import annotations
 import argparse
 import logging
 import sqlite3
+import subprocess
 import sys
 
-from . import db, running, scoring, suumo
+from . import db, running, scoring, suumo, timer
 from .amenities import PlaceSource, nearest_amenities
 from .config import Config, ConfigError, PropertyType, load_config
 from .http import Fetcher
@@ -51,7 +52,7 @@ def _attach_running_path(listings: dict[str, dict], config: Config, conn: sqlite
     paths = running.load_paths(config, conn, fetcher) if config.running.paths else None
     for record in listings.values():
         coords = record.get("coords")
-        record["running_path"] = running.nearest_path(coords[0], coords[1], paths) if coords and paths else None
+        record["running_path"] = running.best_path(coords[0], coords[1], paths, config) if coords and paths else None
 
 
 def _attach_large_park(listings: dict[str, dict], config: Config, conn: sqlite3.Connection, fetcher: Fetcher) -> None:
@@ -152,6 +153,9 @@ def main(argv: list[str] | None = None) -> int:
     p_serve = sub.add_parser("serve", help="run the web UI and MCP server")
     p_serve.add_argument("--host", default="0.0.0.0", help="bind address (default: all interfaces)")
     p_serve.add_argument("--port", type=int, default=8010)
+    p_timer = sub.add_parser("install-timer", help="scrape daily: install and enable a systemd user timer")
+    p_timer.add_argument("--time", default="04:00", metavar="HH:MM", help="local time (default: 04:00)")
+    p_timer.add_argument("--port", type=int, default=8010, help="port the web service listens on")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # station names are Japanese, whatever the locale
         if hasattr(stream, "reconfigure"):
@@ -160,6 +164,13 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(levelname)s %(name)s: %(message)s")
     logging.getLogger("urllib3").setLevel(logging.WARNING)
+    if args.command == "install-timer":
+        try:
+            timer.install(args.time, args.port)
+        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            print(f"install-timer: {exc}", file=sys.stderr)
+            return 1
+        return 0
     try:
         config = load_config(args.config)
     except ConfigError as exc:

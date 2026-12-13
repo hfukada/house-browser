@@ -155,6 +155,8 @@ count_points = [0, 0.5, 0.5, 1.0]
 # The first band reached gives the points; beyond the last band scores 0.
 # Scale it with `running_path` under [weights] (default 1.0).
 #   osm     = OSM tags of the path's ways, "name=..."
+#   bonus   = optional extra points for a favourite, while it is within the last band;
+#             the path worth the most points counts, so a favourite can beat a nearer path
 #   min_lon / max_lon = optional, drop the part west / east of this longitude
 # ---------------------------------------------------------------------------
 [running]
@@ -164,7 +166,7 @@ bands = [
   { within_mi = 1.0, points = 13 },
 ]
 paths = [
-  { name = "Zenpukuji River",  osm = ["name=善福寺川"] },
+  { name = "Zenpukuji River",  osm = ["name=善福寺川"], bonus = 5 },
   # east of Edogawabashi the river runs under the expressway
   { name = "Kanda River",      osm = ["name=神田川"], max_lon = 139.73 },
   { name = "Kitazawagawa",     osm = ["name=北沢川緑道"] },

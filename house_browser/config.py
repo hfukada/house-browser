@@ -59,6 +59,7 @@ class RunningPath:
     osm: tuple[tuple[str, str], ...]  # OSM (key, value) of its ways, e.g. ("name", "善福寺川")
     min_lon: float = -180.0  # cut the path to this longitude range
     max_lon: float = 180.0
+    bonus: float = 0.0  # extra points when the path is within the last band
 
 
 @dataclass(frozen=True)
@@ -170,6 +171,7 @@ def _parse_running(raw: dict) -> Running:
             osm=tuple(_parse_tag(t, where) for t in _require(entry, "osm", where)),
             min_lon=float(entry.get("min_lon", -180)),
             max_lon=float(entry.get("max_lon", 180)),
+            bonus=float(entry.get("bonus", 0)),
         )
         if not path.osm:
             raise ConfigError(f"{where}: 'osm' is empty")

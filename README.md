@@ -50,6 +50,16 @@ systemctl --user daemon-reload && systemctl --user enable --now house-browser
 journalctl --user -u house-browser -f
 ```
 
+Scrape once a day (needs the service above):
+
+```sh
+uv run house-browser install-timer                # 04:00 local time
+uv run house-browser install-timer --time 05:30   # run again to change the time
+systemctl --user disable --now house-browser-scrape.timer   # stop daily scrapes
+```
+
+A run missed while the machine was off starts at the next boot.
+
 After code changes: `systemctl --user restart house-browser`.
 
 ## Configure (`config.toml`)
@@ -75,7 +85,7 @@ Changes to stations, weights, budget, keywords or amenities take effect with
 |---|---|
 | station | 10 + preference × 1.5 (+0.5 per extra matched station, max +2); nearby stations less |
 | station_walk, convenience, grocery | 20 at ≤ 3 min → 2 at max minutes → −2.5/min after (floor −10); unknown −4 |
-| running_path | direct distance to the nearest path: 20 within 0.3 mi, 18 within 0.7, 13 within 1.0, else 0 |
+| running_path | direct distance to the nearest path: 20 within 0.3 mi, 18 within 0.7, 13 within 1.0, else 0; plus the path's `bonus` (Zenpukuji River +5). The best-scoring path counts |
 | large_park | walk to the edge of the nearest park of 10,000㎡ or more: 10 within 8 min, 5 within 10, else 0 |
 | area | ≥75㎡ 18, ≥70 16, ≥65 12, ≥60 3, else −10 |
 | layout | SLDK/+S 16, 3LDK+ 15, 2LDK 12, else −8 |

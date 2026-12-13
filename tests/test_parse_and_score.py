@@ -307,3 +307,17 @@ def test_large_park_walk_is_to_the_edge(config, tmp_path):
 
 def test_park_query_keeps_relation_members(config):
     assert parks.build_park_query((35.6, 139.6, 35.7, 139.7), config).endswith("out geom;")
+
+
+def test_favourite_path_bonus(config):
+    cfg = replace(config, running=replace(config.running, paths=(
+        RunningPath("plain", (("name", "a"),)), RunningPath("fav", (("name", "b"),), bonus=5))))
+    north = lambda miles: 35.65 + miles * running.M_PER_MILE / 111_195  # noqa: E731
+    line = lambda miles: [[(north(miles), 139.6), (north(miles), 139.7)]]  # noqa: E731
+
+    def best(plain, fav):
+        hit = running.best_path(35.65, 139.65, {"plain": line(plain), "fav": line(fav)}, cfg)
+        return hit["name"], running.path_points(hit, cfg)
+    assert best(0.1, 0.2) == ("fav", 25)    # both in the top band: the favourite wins
+    assert best(0.2, 0.9) == ("plain", 20)  # 13 + 5 is still less than 20
+    assert best(1.2, 1.1) == ("fav", 0)     # no bonus beyond the last band

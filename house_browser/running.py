@@ -92,3 +92,18 @@ def nearest_path(lat: float, lon: float, paths: dict[str, list[list[Point]]]) ->
                     best = {"name": name, "distance_m": round(distance),
                             "lat": round(lat + y / M_PER_DEG_LAT, 6), "lon": round(lon + x / m_per_deg_lon, 6)}
     return best
+
+
+def path_points(hit: dict | None, config: Config) -> float:
+    """Points of the first distance band reached, plus the path's bonus; 0 beyond the last band or if unknown."""
+    if hit:
+        for within_mi, points in config.running.bands:
+            if hit["distance_m"] <= within_mi * M_PER_MILE:
+                return points + next((p.bonus for p in config.running.paths if p.name == hit["name"]), 0.0)
+    return 0.0
+
+
+def best_path(lat: float, lon: float, paths: dict[str, list[list[Point]]], config: Config) -> dict | None:
+    """The path worth the most points, the closest one on a tie: a favourite (bonus) can beat a nearer path."""
+    hits = [hit for name, lines in paths.items() if (hit := nearest_path(lat, lon, {name: lines}))]
+    return max(hits, key=lambda hit: (path_points(hit, config), -hit["distance_m"]), default=None)
